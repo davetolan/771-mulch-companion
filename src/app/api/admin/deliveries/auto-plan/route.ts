@@ -32,8 +32,11 @@ export async function POST(request: Request) {
       where: { campaign: { equals: campaignId } },
     })
 
+    // A driver whose only routes are already "completed" is free again —
+    // only an active (planning/ready) route keeps them off the auto-plan.
     const usedDriverIds = new Set(
       existingRoutes.docs
+        .filter((route) => route.status !== 'completed')
         .map((route) => (typeof route.driver === 'object' ? route.driver?.id : route.driver))
         .filter((id): id is number => typeof id === 'number'),
     )

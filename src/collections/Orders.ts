@@ -325,5 +325,55 @@ export const Orders: CollectionConfig = {
       },
     },
   ],
+  hooks: {
+    afterChange: [
+      async ({ doc, previousDoc, operation, req }) => {
+        if (operation !== 'update' || !doc.deliveryRoute) return doc
+
+        const routeId = typeof doc.deliveryRoute === 'object' ? doc.deliveryRoute.id : doc.deliveryRoute
+        const wasDelivered = Boolean(previousDoc?.delivered)
+        const isDelivered = Boolean(doc.delivered)
+
+        if (wasDelivered === isDelivered) return doc
+
+        if (isDelivered) {
+          const remaining = await req.payload.count({
+            collection: 'orders',
+            req,
+            where: {
+              and: [{ deliveryRoute: { equals: routeId } }, { delivered: { equals: false } }],
+            },
+          })
+
+          if (remaining.totalDocs === 0) {
+            await req.payload.update({
+              id: routeId,
+              collection: 'delivery-routes',
+              data: { status: 'completed' },
+              req,
+            })
+          }
+        } else {
+          const route = await req.payload.findByID({
+            collection: 'delivery-routes',
+            id: routeId,
+            depth: 0,
+            req,
+          })
+
+          if (route?.status === 'completed') {
+            await req.payload.update({
+              id: routeId,
+              collection: 'delivery-routes',
+              data: { status: 'ready' },
+              req,
+            })
+          }
+        }
+
+        return doc
+      },
+    ],
+  },
   timestamps: true,
 }

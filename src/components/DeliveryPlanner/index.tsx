@@ -111,6 +111,7 @@ const DeliveryPlanner: React.FC = () => {
   const [autoPlanResult, setAutoPlanResult] = useState<AutoPlanResult | null>(null)
 
   const [copiedRouteId, setCopiedRouteId] = useState<number | null>(null)
+  const [hideDelivered, setHideDelivered] = useState(false)
 
   useEffect(() => {
     const loadCampaigns = async () => {
@@ -202,7 +203,8 @@ const DeliveryPlanner: React.FC = () => {
           (order) =>
             order.customer &&
             typeof order.customer.latitude === 'number' &&
-            typeof order.customer.longitude === 'number',
+            typeof order.customer.longitude === 'number' &&
+            (!hideDelivered || !order.delivered),
         )
         .map((order) => ({
           id: order.id,
@@ -218,9 +220,10 @@ const DeliveryPlanner: React.FC = () => {
               : UNASSIGNED_COLOR,
           units: order.totalProductCount,
           selected: selectedOrderIds.has(order.id),
+          delivered: order.delivered,
           itemsSummary: itemsSummary(order.items),
         })),
-    [board.orders, routeColorById, selectedOrderIds],
+    [board.orders, routeColorById, selectedOrderIds, hideDelivered],
   )
 
   const handleAreaSelect = (orderIds: number[]) => {
@@ -437,6 +440,15 @@ const DeliveryPlanner: React.FC = () => {
         <button disabled={autoPlanning || !campaignId} onClick={handleAutoPlan} type="button">
           {autoPlanning ? 'Auto-planning…' : 'Auto-plan remaining'}
         </button>
+
+        <label className={`${baseClass}__hide-delivered`}>
+          <input
+            checked={hideDelivered}
+            onChange={(event) => setHideDelivered(event.target.checked)}
+            type="checkbox"
+          />
+          <span>Hide delivered stops on map</span>
+        </label>
       </div>
 
       {geocodeResult && (
@@ -612,6 +624,9 @@ const DeliveryPlanner: React.FC = () => {
                         {order.customer
                           ? `${order.customer.address}, ${order.customer.city} ${order.customer.zip}`
                           : ''}
+                        {order.delivered && (
+                          <span className={`${baseClass}__delivered-badge`}>✓ Delivered</span>
+                        )}
                         <br />
                         <span>{itemsSummary(order.items)}</span>
                         <div className={`${baseClass}__stop-actions`}>

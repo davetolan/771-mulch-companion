@@ -17,8 +17,11 @@ export type MapOrder = {
   units: number
   color: string
   selected: boolean
+  delivered: boolean
   itemsSummary: string
 }
+
+const DELIVERED_COLOR = '#9ca3af'
 
 type LatLngTuple = [number, number]
 
@@ -91,8 +94,19 @@ function DrawControl({
   return null
 }
 
-function makeIcon(color: string, selected: boolean) {
+function makeIcon(color: string, selected: boolean, delivered: boolean) {
   const size = selected ? 22 : 16
+
+  if (delivered) {
+    return L.divIcon({
+      className: '',
+      html: `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:${DELIVERED_COLOR};border:2px solid ${
+        selected ? '#111827' : '#ffffff'
+      };box-shadow:0 0 0 1px rgba(0,0,0,0.25);color:#ffffff;font-size:${Math.round(size * 0.65)}px;line-height:1;">✓</span>`,
+      iconAnchor: [size / 2, size / 2],
+      iconSize: [size, size],
+    })
+  }
 
   return L.divIcon({
     className: '',
@@ -183,12 +197,13 @@ export default function DeliveryMap({
         {orders.map((order) => (
           <Marker
             eventHandlers={{ click: () => onToggleOrder(order.id) }}
-            icon={makeIcon(order.color, order.selected)}
+            icon={makeIcon(order.color, order.selected, order.delivered)}
             key={order.id}
             position={[order.lat, order.lng]}
           >
             <Popup>
               <strong>{order.customerName}</strong>
+              {order.delivered && ' ✓ Delivered'}
               <br />
               {order.address}, {order.city} {order.zip}
               <br />
