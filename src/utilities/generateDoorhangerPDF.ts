@@ -53,7 +53,7 @@ const DEFAULT_PRODUCTS = ['Black', 'Hardwood', 'Cedar', 'Compost', 'Soil']
 
 const PAGE_WIDTH = 612
 const PAGE_HEIGHT = 792
-const PAGE_MARGIN = 18
+const PAGE_MARGIN = 15
 const PANEL_GAP = 18
 const PANEL_WIDTH = (PAGE_WIDTH - PAGE_MARGIN * 2 - PANEL_GAP) / 2
 const PANEL_HEIGHT = PAGE_HEIGHT - PAGE_MARGIN * 2
@@ -62,20 +62,20 @@ const PANEL_LAYOUT = {
   borderRadius: 20,
   borderWidth: 2,
   inset: 12,
-  imageHeight: 230,
-  imageBottomGap: 46,
-  sectionGap: 16,
-  closingGap: 22,
-  contentGap: 18,
+  imageHeight: 210,
+  imageBottomGap: 36,
+  sectionGap: 11,
+  closingGap: 14,
+  contentGap: 13,
   qrInset: 6,
 } as const
 
 const CARD_LAYOUT = {
   borderRadius: 16,
   borderWidth: 1.5,
-  orderHeight: 88,
-  deliveryHeight: 58,
-  qrHeight: 128,
+  orderHeight: 78,
+  deliveryHeight: 52,
+  qrHeight: 114,
 } as const
 
 const FONT_SIZES = {
@@ -108,7 +108,16 @@ const COLORS = {
   blueText: rgb(0.098, 0.192, 0.475),
   red: rgb(0.89, 0.153, 0.176),
   white: rgb(1, 1, 1),
+  gold: rgb(0.796, 0.616, 0.129),
+  green: rgb(0.188, 0.522, 0.267),
 }
+
+const ICON_LAYOUT = {
+  cardIconRadius: 8,
+  cardIconInset: 16,
+  cartScale: 1.15,
+  dollarBadgeRadius: 13,
+} as const
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
@@ -240,20 +249,27 @@ function drawRoundedRect(
   const radius = Math.min(borderRadius, width / 2, height / 2)
   const right = x + width
   const top = y + height
+
+  // pdf-lib's drawSvgPath flips the path's Y axis around the (x, y) origin
+  // it is given (SVG paths are Y-down; pdf-lib's page coordinates are
+  // Y-up), so every Y value below is negated to land back at the
+  // intended, already page-space (x, y, width, height).
   const path = [
-    `M ${x + radius} ${y}`,
-    `L ${right - radius} ${y}`,
-    `Q ${right} ${y} ${right} ${y + radius}`,
-    `L ${right} ${top - radius}`,
-    `Q ${right} ${top} ${right - radius} ${top}`,
-    `L ${x + radius} ${top}`,
-    `Q ${x} ${top} ${x} ${top - radius}`,
-    `L ${x} ${y + radius}`,
-    `Q ${x} ${y} ${x + radius} ${y}`,
+    `M ${x + radius} ${-y}`,
+    `L ${right - radius} ${-y}`,
+    `Q ${right} ${-y} ${right} ${-(y + radius)}`,
+    `L ${right} ${-(top - radius)}`,
+    `Q ${right} ${-top} ${right - radius} ${-top}`,
+    `L ${x + radius} ${-top}`,
+    `Q ${x} ${-top} ${x} ${-(top - radius)}`,
+    `L ${x} ${-(y + radius)}`,
+    `Q ${x} ${-y} ${x + radius} ${-y}`,
     'Z',
   ].join(' ')
 
   page.drawSvgPath(path, {
+    x: 0,
+    y: 0,
     color: fillColor,
     borderColor,
     borderWidth,
@@ -319,6 +335,140 @@ function drawCard(page: PDFPage, x: number, y: number, width: number, height: nu
     COLORS.blue,
     CARD_LAYOUT.borderWidth,
   )
+}
+
+function letterSpace(value: string, letterGap = ' ', wordGap = '   '): string {
+  return value
+    .split(' ')
+    .map((word) => word.split('').join(letterGap))
+    .join(wordGap)
+}
+
+function drawClockIcon(
+  page: PDFPage,
+  centerX: number,
+  centerY: number,
+  radius: number,
+  color: ReturnType<typeof rgb>,
+) {
+  page.drawEllipse({
+    x: centerX,
+    y: centerY,
+    xScale: radius,
+    yScale: radius,
+    borderColor: color,
+    borderWidth: 1.4,
+  })
+  page.drawLine({
+    start: { x: centerX, y: centerY },
+    end: { x: centerX, y: centerY + radius * 0.55 },
+    thickness: 1.3,
+    color,
+  })
+  page.drawLine({
+    start: { x: centerX, y: centerY },
+    end: { x: centerX + radius * 0.65, y: centerY },
+    thickness: 1.3,
+    color,
+  })
+}
+
+function drawTruckIcon(
+  page: PDFPage,
+  x: number,
+  y: number,
+  scale: number,
+  bodyColor: ReturnType<typeof rgb>,
+  wheelColor: ReturnType<typeof rgb>,
+) {
+  const cargoWidth = 10 * scale
+  const cargoHeight = 7 * scale
+  const cabWidth = 6 * scale
+  const cabHeight = 5.5 * scale
+  const wheelRadius = 1.8 * scale
+
+  page.drawRectangle({ x, y: y + wheelRadius, width: cargoWidth, height: cargoHeight, color: bodyColor })
+  page.drawRectangle({
+    x: x + cargoWidth,
+    y: y + wheelRadius,
+    width: cabWidth,
+    height: cabHeight,
+    color: bodyColor,
+  })
+  page.drawEllipse({
+    x: x + cargoWidth * 0.25,
+    y: y + wheelRadius,
+    xScale: wheelRadius,
+    yScale: wheelRadius,
+    color: wheelColor,
+  })
+  page.drawEllipse({
+    x: x + cargoWidth + cabWidth * 0.6,
+    y: y + wheelRadius,
+    xScale: wheelRadius,
+    yScale: wheelRadius,
+    color: wheelColor,
+  })
+}
+
+function drawCartIcon(
+  page: PDFPage,
+  x: number,
+  y: number,
+  scale: number,
+  color: ReturnType<typeof rgb>,
+) {
+  const basketWidth = 11 * scale
+  const basketHeight = 8 * scale
+  const wheelRadius = 1.3 * scale
+
+  page.drawRectangle({
+    x,
+    y: y + wheelRadius * 2,
+    width: basketWidth,
+    height: basketHeight,
+    borderColor: color,
+    borderWidth: 1.4,
+  })
+  page.drawLine({
+    start: { x, y: y + wheelRadius * 2 + basketHeight },
+    end: { x: x - basketWidth * 0.3, y: y + wheelRadius * 2 + basketHeight + basketHeight * 0.5 },
+    thickness: 1.4,
+    color,
+  })
+  page.drawEllipse({
+    x: x + basketWidth * 0.25,
+    y: y + wheelRadius,
+    xScale: wheelRadius,
+    yScale: wheelRadius,
+    color,
+  })
+  page.drawEllipse({
+    x: x + basketWidth * 0.75,
+    y: y + wheelRadius,
+    xScale: wheelRadius,
+    yScale: wheelRadius,
+    color,
+  })
+}
+
+function drawDollarBadge(
+  page: PDFPage,
+  centerX: number,
+  centerY: number,
+  radius: number,
+  font: PDFFont,
+) {
+  page.drawEllipse({ x: centerX, y: centerY, xScale: radius, yScale: radius, color: COLORS.green })
+  const size = radius * 1.1
+  const textWidth = font.widthOfTextAtSize('$', size)
+  page.drawText('$', {
+    x: centerX - textWidth / 2,
+    y: centerY - size * 0.35,
+    size,
+    font,
+    color: COLORS.white,
+  })
 }
 
 function drawCenteredText(page: PDFPage, value: string, centerX: number, y: number, style: TextStyle) {
@@ -466,6 +616,13 @@ function drawFlyerPanel(
 
   const orderCardHeight = CARD_LAYOUT.orderHeight
   drawCard(page, contentX, cursorY - orderCardHeight, contentWidth, orderCardHeight)
+  drawClockIcon(
+    page,
+    contentX + ICON_LAYOUT.cardIconInset,
+    cursorY - ICON_LAYOUT.cardIconInset,
+    ICON_LAYOUT.cardIconRadius,
+    COLORS.blue,
+  )
 
   const orderDeadlineLine = `Order Deadline: ${formatDoorhangerDate(data.saleEndDate)}`
   const orderFit = fitWrappedText(
@@ -507,6 +664,7 @@ function drawFlyerPanel(
 
   const deliveryCardHeight = CARD_LAYOUT.deliveryHeight
   drawCard(page, contentX, cursorY - deliveryCardHeight, contentWidth, deliveryCardHeight)
+  drawTruckIcon(page, contentX + 10, cursorY - 28, 1.1, COLORS.blue, COLORS.blueText)
   drawCenteredText(page, 'Delivery On', centerX, cursorY - 18, {
     font: assets.boldFont,
     size: FONT_SIZES.deliveryLabel,
@@ -541,10 +699,12 @@ function drawFlyerPanel(
   })
 
   const qrSize = FONT_SIZES.qr
+  const qrX = contentX + contentWidth - qrSize - 14
+  const qrY = cursorY - 100
   drawRoundedRect(
     page,
-    centerX - qrSize / 2 - PANEL_LAYOUT.qrInset,
-    cursorY - 106,
+    qrX - PANEL_LAYOUT.qrInset,
+    qrY - PANEL_LAYOUT.qrInset,
     qrSize + PANEL_LAYOUT.qrInset * 2,
     qrSize + PANEL_LAYOUT.qrInset * 2,
     10,
@@ -553,11 +713,28 @@ function drawFlyerPanel(
     0,
   )
   page.drawImage(assets.qrImage, {
-    x: centerX - qrSize / 2,
-    y: cursorY - 100,
+    x: qrX,
+    y: qrY,
     width: qrSize,
     height: qrSize,
   })
+
+  const cartScale = ICON_LAYOUT.cartScale
+  const cartBasketWidth = 11 * cartScale
+  const cartWheelRadius = 1.3 * cartScale
+  const cartHeight = cartWheelRadius * 2 + 8 * cartScale
+  const cartCenterX = contentX + (qrX - contentX) / 2
+  const cartX = cartCenterX - cartBasketWidth / 2
+  const cartY = qrY + qrSize / 2 - cartHeight / 2
+  drawCartIcon(page, cartX, cartY, cartScale, COLORS.gold)
+  drawDollarBadge(
+    page,
+    cartX + cartBasketWidth + 2,
+    cartY + cartHeight + 2,
+    ICON_LAYOUT.dollarBadgeRadius * 0.7,
+    assets.boldFont,
+  )
+
   cursorY -= qrCardHeight + PANEL_LAYOUT.closingGap
 
   const closingText =
@@ -582,30 +759,44 @@ function drawFlyerPanel(
   )
   cursorY -= closingFit.lines.length * closingFit.fontSize * 1.25 + PANEL_LAYOUT.contentGap
 
-  drawCenteredText(page, 'Thank you for supporting', centerX, cursorY - 10, {
-    font: assets.boldFont,
-    size: FONT_SIZES.thankYou,
-    color: COLORS.blue,
-  })
-
-  const troopLabel = `Troop ${data.troopName?.replace(/^Troop\s*/i, '') || '771'}`
+  const troopLabel = `TROOP ${data.troopName?.replace(/^Troop\s*/i, '') || '771'}`
   const troopFit = fitWrappedText(
     troopLabel,
     assets.boldFont,
-    contentWidth - 8,
+    contentWidth - 16,
     1,
     FONT_SIZES.troopPreferred,
     FONT_SIZES.troopMin,
   )
+
+  const bannerHeight = FONT_SIZES.thankYou + troopFit.fontSize + 26
+  drawRoundedRect(
+    page,
+    contentX,
+    cursorY - bannerHeight,
+    contentWidth,
+    bannerHeight,
+    CARD_LAYOUT.borderRadius,
+    COLORS.blue,
+    COLORS.blue,
+    0,
+  )
+
+  drawCenteredText(page, letterSpace('THANK YOU FOR SUPPORTING'), centerX, cursorY - 16, {
+    font: assets.regularFont,
+    size: FONT_SIZES.thankYou,
+    color: COLORS.white,
+  })
+
   drawCenteredLines(
     page,
     troopFit.lines,
     centerX,
-    cursorY - 16,
+    cursorY - 20,
     assets.boldFont,
     troopFit.fontSize,
     troopFit.fontSize,
-    COLORS.blueText,
+    COLORS.white,
   )
 }
 
