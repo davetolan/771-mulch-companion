@@ -42,13 +42,20 @@ type BoardOrder = {
   delivered: boolean
   deliveryInstructions: string | null
   deliveryRoute: number | null
+  stopOrder: number
   totalProductCount: number
   items: BoardOrderItem[]
   scout: { id: number; displayName: string } | null
   customer: BoardCustomer | null
 }
 
-type BoardDriver = { id: number; name: string; phone: string; capacity: number }
+type BoardDriver = {
+  id: number
+  name: string
+  phone: string
+  capacity: number
+  mapPreference: 'apple' | 'google' | 'waze'
+}
 
 type BoardRoute = {
   id: number
@@ -91,6 +98,7 @@ const DeliveryPlanner: React.FC = () => {
 
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<number>>(new Set())
   const [assigningRouteId, setAssigningRouteId] = useState<number | null>(null)
+  const [reorderingRouteId, setReorderingRouteId] = useState<number | null>(null)
 
   const [newRouteName, setNewRouteName] = useState('')
   const [newRouteDriverId, setNewRouteDriverId] = useState('')
@@ -181,6 +189,9 @@ const DeliveryPlanner: React.FC = () => {
       list.push(order)
       map.set(order.deliveryRoute, list)
     }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.stopOrder - b.stopOrder)
+    }
     return map
   }, [board.orders])
 
@@ -256,6 +267,40 @@ const DeliveryPlanner: React.FC = () => {
       setBoardError(error instanceof Error ? error.message : 'Unable to assign orders')
     } finally {
       setAssigningRouteId(null)
+    }
+  }
+
+  const handleReorder = async (routeId: number, orderId: number, direction: 'up' | 'down') => {
+    const routeOrders = ordersByRoute.get(routeId) || []
+    const index = routeOrders.findIndex((order) => order.id === orderId)
+    const swapWith = direction === 'up' ? index - 1 : index + 1
+
+    if (index === -1 || swapWith < 0 || swapWith >= routeOrders.length || !campaignId) return
+
+    const reordered = [...routeOrders]
+    ;[reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]]
+
+    setReorderingRouteId(routeId)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/reorder', {
+        body: JSON.stringify({ orderedOrderIds: reordered.map((order) => order.id) }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as { message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to reorder stops')
+      }
+
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to reorder stops')
+    } finally {
+      setReorderingRouteId(null)
     }
   }
 
@@ -560,17 +605,34 @@ const DeliveryPlanner: React.FC = () => {
 
                 {routeOrders.length > 0 && (
                   <ul className={`${baseClass}__order-list`}>
-                    {routeOrders.map((order) => (
+                    {routeOrders.map((order, index) => (
                       <li key={order.id}>
+                        <span className={`${baseClass}__stop-number`}>{index + 1}</span>{' '}
                         <strong>{order.customer?.name || 'Unknown customer'}</strong>{' '}
                         {order.customer
                           ? `${order.customer.address}, ${order.customer.city} ${order.customer.zip}`
                           : ''}
                         <br />
                         <span>{itemsSummary(order.items)}</span>
-                        <button onClick={() => handleAssign(null, [order.id])} type="button">
-                          Unassign
-                        </button>
+                        <div className={`${baseClass}__stop-actions`}>
+                          <button
+                            disabled={index === 0 || reorderingRouteId === route.id}
+                            onClick={() => handleReorder(route.id, order.id, 'up')}
+                            type="button"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            disabled={index === routeOrders.length - 1 || reorderingRouteId === route.id}
+                            onClick={() => handleReorder(route.id, order.id, 'down')}
+                            type="button"
+                          >
+                            ↓
+                          </button>
+                          <button onClick={() => handleAssign(null, [order.id])} type="button">
+                            Unassign
+                          </button>
+                        </div>
                       </li>
                     ))}
                   </ul>

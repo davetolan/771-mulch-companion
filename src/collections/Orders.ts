@@ -284,6 +284,15 @@ export const Orders: CollectionConfig = {
       },
     },
     {
+      name: 'stopOrder',
+      type: 'number',
+      defaultValue: 0,
+      admin: {
+        description: 'Position of this stop within its delivery route',
+        position: 'sidebar',
+      },
+    },
+    {
       name: 'anonymousDonation',
       type: 'checkbox',
       defaultValue: false,

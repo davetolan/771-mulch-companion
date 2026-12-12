@@ -143,6 +143,24 @@
     margin-bottom: base(1);
   }
 
+  &__stop-number {
+    background: var(--theme-elevation-150);
+    border-radius: 50%;
+    display: inline-block;
+    font-size: 0.8em;
+    font-weight: 600;
+    height: 18px;
+    line-height: 18px;
+    text-align: center;
+    width: 18px;
+  }
+
+  &__stop-actions {
+    display: flex;
+    gap: base(0.3);
+    margin-top: base(0.3);
+  }
+
   &__map-draw {
     align-items: center;
     background: var(--theme-elevation-50);

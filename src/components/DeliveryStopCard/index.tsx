@@ -5,6 +5,7 @@ import { useState } from 'react'
 export function DeliveryStopCard({
   token,
   orderId,
+  stopNumber,
   initialDelivered,
   customerName,
   address,
@@ -15,6 +16,7 @@ export function DeliveryStopCard({
 }: {
   token: string
   orderId: number
+  stopNumber: number
   initialDelivered: boolean
   customerName: string
   address: string
@@ -52,7 +54,9 @@ export function DeliveryStopCard({
   return (
     <div className={`delivery-stop${delivered ? ' delivery-stop--delivered' : ''}`}>
       <div className="delivery-stop__header">
-        <strong>{customerName}</strong>
+        <strong>
+          {stopNumber}. {customerName}
+        </strong>
         <label className="delivery-stop__checkbox">
           <input checked={delivered} disabled={saving} onChange={handleToggle} type="checkbox" />
           Delivered

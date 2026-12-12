@@ -10,10 +10,26 @@ type Args = {
   params: Promise<{ token: string }>
 }
 
-function buildMapUrl(address: string, address2: string | null, city: string, state: string | null, zip: string) {
+function buildMapUrl(
+  address: string,
+  address2: string | null,
+  city: string,
+  state: string | null,
+  zip: string,
+  mapPreference: 'apple' | 'google' | 'waze',
+) {
   const line = [address, address2].filter(Boolean).join(' ')
-  const query = encodeURIComponent([line, city, state, zip].filter(Boolean).join(', '))
-  return `https://maps.apple.com/?daddr=${query}`
+  const fullAddress = [line, city, state, zip].filter(Boolean).join(', ')
+  const query = encodeURIComponent(fullAddress)
+
+  switch (mapPreference) {
+    case 'google':
+      return `https://www.google.com/maps/dir/?api=1&destination=${query}`
+    case 'waze':
+      return `https://waze.com/ul?q=${query}&navigate=yes`
+    default:
+      return `https://maps.apple.com/?daddr=${query}`
+  }
 }
 
 export default async function DeliveryRoutePage({ params }: Args) {
@@ -37,12 +53,14 @@ export default async function DeliveryRoutePage({ params }: Args) {
     collection: 'orders',
     depth: 1,
     limit: 0,
+    sort: 'stopOrder',
     where: { deliveryRoute: { equals: route.id } },
   })
 
   const orders = ordersResult.docs as Order[]
   const load = aggregateProductCounts(orders)
   const driver = typeof route.driver === 'object' ? route.driver : null
+  const mapPreference = driver?.mapPreference ?? 'apple'
 
   return (
     <main style={{ margin: '0 auto', maxWidth: 640, padding: '1.5rem' }}>
@@ -76,7 +94,7 @@ export default async function DeliveryRoutePage({ params }: Args) {
         <h2>
           Stops ({orders.length})
         </h2>
-        {orders.map((order) => {
+        {orders.map((order, index) => {
           const customer = typeof order.customer === 'object' ? order.customer : null
           if (!customer) return null
 
@@ -104,9 +122,11 @@ export default async function DeliveryRoutePage({ params }: Args) {
                 customer.city,
                 customer.state ?? null,
                 customer.zip,
+                mapPreference,
               )}
               orderId={order.id}
               phone={customer.phoneNumber}
+              stopNumber={index + 1}
               token={token}
             />
           )

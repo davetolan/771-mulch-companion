@@ -391,6 +391,10 @@ export interface Driver {
    * Inactive drivers will not appear when assigning new delivery routes
    */
   active?: boolean | null;
+  /**
+   * Which map app this driver’s stop links should open in
+   */
+  mapPreference?: ('apple' | 'google' | 'waze') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -482,6 +486,10 @@ export interface Order {
    * Delivery route this order has been assigned to
    */
   deliveryRoute?: (number | null) | DeliveryRoute;
+  /**
+   * Position of this stop within its delivery route
+   */
+  stopOrder?: number | null;
   anonymousDonation?: boolean | null;
   comment?: string | null;
   cancellationReason?: string | null;
@@ -1531,6 +1539,7 @@ export interface DriversSelect<T extends boolean = true> {
   phone?: T;
   capacity?: T;
   active?: T;
+  mapPreference?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1587,6 +1596,7 @@ export interface OrdersSelect<T extends boolean = true> {
   deliveryInstructions?: T;
   delivered?: T;
   deliveryRoute?: T;
+  stopOrder?: T;
   anonymousDonation?: T;
   comment?: T;
   cancellationReason?: T;

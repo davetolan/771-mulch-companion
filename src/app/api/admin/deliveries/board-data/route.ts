@@ -27,6 +27,7 @@ export async function GET(request: Request) {
         collection: 'orders',
         depth: 1,
         limit: 0,
+        sort: 'stopOrder',
         where: {
           and: [{ campaign: { equals: campaignId } }, { type: { equals: 'product_order' } }],
         },
@@ -58,6 +59,7 @@ export async function GET(request: Request) {
         delivered: Boolean(order.delivered),
         deliveryInstructions: order.deliveryInstructions ?? null,
         deliveryRoute: deliveryRoute ?? null,
+        stopOrder: order.stopOrder ?? 0,
         totalProductCount: order.totalProductCount ?? 0,
         items: (order.items ?? []).map((item) => ({
           productName:
@@ -95,16 +97,23 @@ export async function GET(request: Request) {
         status: route.status,
         shareToken: route.shareToken,
         driver: driver
-          ? { id: driver.id, name: driver.name, phone: driver.phone, capacity: driver.capacity }
+          ? {
+              id: driver.id,
+              capacity: driver.capacity,
+              mapPreference: driver.mapPreference ?? 'apple',
+              name: driver.name,
+              phone: driver.phone,
+            }
           : null,
       }
     })
 
     const drivers = driversResult.docs.map((driver) => ({
       id: driver.id,
+      capacity: driver.capacity,
+      mapPreference: driver.mapPreference ?? 'apple',
       name: driver.name,
       phone: driver.phone,
-      capacity: driver.capacity,
     }))
 
     return NextResponse.json({ orders, routes, drivers })

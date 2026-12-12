@@ -44,6 +44,19 @@ export const Drivers: CollectionConfig = {
         description: 'Inactive drivers will not appear when assigning new delivery routes',
       },
     },
+    {
+      name: 'mapPreference',
+      type: 'select',
+      defaultValue: 'apple',
+      options: [
+        { label: 'Apple Maps', value: 'apple' },
+        { label: 'Google Maps', value: 'google' },
+        { label: 'Waze', value: 'waze' },
+      ],
+      admin: {
+        description: 'Which map app this driver’s stop links should open in',
+      },
+    },
   ],
   timestamps: true,
 }
