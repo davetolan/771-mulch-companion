@@ -51,6 +51,10 @@ export async function POST(request: Request) {
     collection: 'users',
     id: existingUser.id,
     data: {
+      // Also clear any lockout from prior failed attempts, since a reset
+      // password alone wouldn't let a locked account log in again.
+      lockUntil: null,
+      loginAttempts: 0,
       password,
     },
   })
