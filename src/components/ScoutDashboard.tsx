@@ -218,12 +218,12 @@ export function ScoutDashboard({
     const rendered = renderEmailForCustomer(customer)
     if (!rendered) return undefined
 
-    const params = new URLSearchParams({
-      body: rendered.body,
-      subject: rendered.subject,
-    })
+    // mailto: query params use RFC 3986 percent-encoding (%20 for space), not
+    // application/x-www-form-urlencoded's "+" that URLSearchParams produces.
+    const subject = encodeURIComponent(rendered.subject)
+    const body = encodeURIComponent(rendered.body)
 
-    return `mailto:${encodeURIComponent(customer.email)}?${params.toString()}`
+    return `mailto:${encodeURIComponent(customer.email)}?subject=${subject}&body=${body}`
   }
 
   const handleCopyForCustomer = async (customer: OutreachCustomer) => {
