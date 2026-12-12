@@ -16,6 +16,8 @@ export async function POST(request: Request) {
     const flyerEmail =
       typeof body?.flyerEmail === 'string' ? body.flyerEmail.trim().toLowerCase() : ''
     const flyerPhone = typeof body?.flyerPhone === 'string' ? body.flyerPhone.trim() : ''
+    const externalFundraisingUrl =
+      typeof body?.externalFundraisingUrl === 'string' ? body.externalFundraisingUrl.trim() : ''
 
     const req = await createLocalReq({ user }, payload)
 
@@ -25,6 +27,7 @@ export async function POST(request: Request) {
       data: {
         flyerEmail: flyerEmail || null,
         flyerPhone: flyerPhone || '',
+        externalFundraisingUrl: externalFundraisingUrl || null,
       },
       overrideAccess: false,
       req,
@@ -34,6 +37,7 @@ export async function POST(request: Request) {
       scout: {
         flyerEmail: updatedScout.flyerEmail || '',
         flyerPhone: updatedScout.flyerPhone || '',
+        externalFundraisingUrl: updatedScout.externalFundraisingUrl || '',
         id: updatedScout.id,
       },
     })

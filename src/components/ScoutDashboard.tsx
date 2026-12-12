@@ -49,6 +49,9 @@ export function ScoutDashboard({
   const [isPreviewing, setIsPreviewing] = useState(false)
   const [flyerEmail, setFlyerEmail] = useState(scout.flyerEmail ?? '')
   const [flyerPhone, setFlyerPhone] = useState(scout.flyerPhone ?? '')
+  const [externalFundraisingUrl, setExternalFundraisingUrl] = useState(
+    scout.externalFundraisingUrl ?? '',
+  )
   const [subjectTemplate, setSubjectTemplate] = useState(outreachDraft?.subjectTemplate ?? '')
   const [bodyTemplate, setBodyTemplate] = useState(outreachDraft?.bodyTemplate ?? '')
   const [previewCustomerId, setPreviewCustomerId] = useState<number | null>(
@@ -62,13 +65,13 @@ export function ScoutDashboard({
   const [flyerContactMessage, setFlyerContactMessage] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!scout?.externalFundraisingUrl) {
+    if (!externalFundraisingUrl) {
       setQrCodeDataUrl(null)
       setQrError('No external fundraising URL available.')
       return
     }
 
-    generateQRCodeDataURL(scout.externalFundraisingUrl)
+    generateQRCodeDataURL(externalFundraisingUrl)
       .then((dataUrl) => {
         setQrCodeDataUrl(dataUrl)
         setQrError(null)
@@ -78,7 +81,7 @@ export function ScoutDashboard({
         setQrError('Could not generate QR code.')
         setQrCodeDataUrl(null)
       })
-  }, [scout.externalFundraisingUrl])
+  }, [externalFundraisingUrl])
 
   const handleDownloadFlyer = async () => {
     if (!campaign) {
@@ -101,7 +104,7 @@ export function ScoutDashboard({
           campaignName: campaign.name,
           saleEndDate: format(new Date(campaign.saleEndDate), 'MMM dd, yyyy'),
           deliveryDate: format(new Date(campaign.deliveryDate), 'MMM dd, yyyy'),
-          externalFundraisingUrl: scout.externalFundraisingUrl,
+          externalFundraisingUrl,
           troopName: '771',
           flyerEmail: flyerEmail || scout.email,
           flyerPhone,
@@ -158,20 +161,21 @@ export function ScoutDashboard({
         body: JSON.stringify({
           flyerEmail,
           flyerPhone,
+          externalFundraisingUrl,
         }),
       })
 
       const payload = (await response.json()) as { message?: string }
 
       if (!response.ok) {
-        throw new Error(payload.message || 'Unable to save flyer contact details')
+        throw new Error(payload.message || 'Unable to save profile details')
       }
 
-      setFlyerContactMessage('Flyer contact details saved.')
+      setFlyerContactMessage('Profile details saved.')
       router.refresh()
     } catch (error) {
       setFlyerContactMessage(
-        error instanceof Error ? error.message : 'Unable to save flyer contact details',
+        error instanceof Error ? error.message : 'Unable to save profile details',
       )
     } finally {
       setIsSavingFlyerContact(false)
@@ -199,7 +203,7 @@ export function ScoutDashboard({
       customerFirstName: customer.name.trim().split(/\s+/)[0] || customer.name,
       customerName: customer.name,
       deliveryDate: campaign.deliveryDate,
-      fundraisingUrl: scout.externalFundraisingUrl || '',
+      fundraisingUrl: externalFundraisingUrl,
       previousCampaignName: previousCampaign.name,
       previousCampaignSeason: previousCampaign.season,
       previousOrder: customer.previousOrder,
@@ -346,20 +350,28 @@ export function ScoutDashboard({
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700">Fundraising Link</label>
-                {scout.externalFundraisingUrl ? (
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Fundraising Link
+                </label>
+                <Input
+                  value={externalFundraisingUrl}
+                  onChange={(event) => setExternalFundraisingUrl(event.target.value)}
+                  placeholder="https://fundraising-system.com/scout/abc123"
+                  type="url"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Used for your QR code, flyers, and outreach emails. Leave blank between
+                  campaigns.
+                </p>
+                {externalFundraisingUrl && (
                   <a
-                    href={scout.externalFundraisingUrl}
+                    href={externalFundraisingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 hover:text-blue-800 underline break-all"
+                    className="mt-1 block break-all text-sm text-blue-600 underline hover:text-blue-800"
                   >
-                    {scout.externalFundraisingUrl}
+                    {externalFundraisingUrl}
                   </a>
-                ) : (
-                  <p className="text-sm text-gray-500">
-                    Not set yet for this campaign. Check back once the campaign starts.
-                  </p>
                 )}
               </div>
               <div>
@@ -379,7 +391,7 @@ export function ScoutDashboard({
                   disabled={isSavingFlyerContact}
                   className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white transition duration-200 hover:bg-slate-700 disabled:opacity-50"
                 >
-                  {isSavingFlyerContact ? 'Saving...' : 'Save Flyer Contact'}
+                  {isSavingFlyerContact ? 'Saving...' : 'Save Changes'}
                 </button>
                 {flyerContactMessage && (
                   <p className="mt-2 text-sm text-gray-600">{flyerContactMessage}</p>
@@ -515,7 +527,7 @@ export function ScoutDashboard({
                 </p>
                 <MulchDoorHangerFlyer
                   scoutName={scout.displayName}
-                  fundraiserUrl={scout.externalFundraisingUrl || ''}
+                  fundraiserUrl={externalFundraisingUrl}
                   orderDeadline={format(new Date(campaign.saleEndDate), 'MMM dd, yyyy')}
                   deliveryDate={format(new Date(campaign.deliveryDate), 'MMM dd, yyyy')}
                   phone={flyerPhone || undefined}
