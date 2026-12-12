@@ -400,7 +400,11 @@ const DeliveryPlanner: React.FC = () => {
           {geocodeResult.failedAddresses.length > 0 && (
             <ul>
               {geocodeResult.failedAddresses.map((failure) => (
-                <li key={failure.id}>{failure.address}</li>
+                <li key={failure.id}>
+                  <a href={`/admin/collections/customers/${failure.id}`} rel="noreferrer" target="_blank">
+                    {failure.address}
+                  </a>
+                </li>
               ))}
             </ul>
           )}
