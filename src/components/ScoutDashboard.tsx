@@ -5,7 +5,7 @@ import { useClerk } from '@clerk/nextjs'
 import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { generateQRCodeDataURL } from '@/utilities/generateQRCode'
+import { generateBrandedQRCard } from '@/utilities/generateBrandedQRCard'
 import { renderEmailTemplate } from '@/utilities/renderEmailTemplate'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -71,17 +71,28 @@ export function ScoutDashboard({
       return
     }
 
-    generateQRCodeDataURL(externalFundraisingUrl)
-      .then((dataUrl) => {
-        setQrCodeDataUrl(dataUrl)
+    let cancelled = false
+    let objectUrl: string | null = null
+
+    generateBrandedQRCard({ scoutName: scout.displayName, url: externalFundraisingUrl })
+      .then((blob) => {
+        if (cancelled) return
+        objectUrl = URL.createObjectURL(blob)
+        setQrCodeDataUrl(objectUrl)
         setQrError(null)
       })
       .catch((error) => {
+        if (cancelled) return
         console.error('QR code generation failed', error)
         setQrError('Could not generate QR code.')
         setQrCodeDataUrl(null)
       })
-  }, [externalFundraisingUrl])
+
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [externalFundraisingUrl, scout.displayName])
 
   const handleDownloadFlyer = async () => {
     if (!campaign) {
@@ -134,6 +145,17 @@ export function ScoutDashboard({
     } finally {
       setIsDownloading(false)
     }
+  }
+
+  const handleDownloadQrCode = () => {
+    if (!qrCodeDataUrl) return
+
+    const a = document.createElement('a')
+    a.href = qrCodeDataUrl
+    a.download = `${scout.displayName.replace(/\s+/g, '_')}_QR_Code.png`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
   }
 
   const handleLogout = async () => {
@@ -480,12 +502,19 @@ export function ScoutDashboard({
               <div className="flex flex-col items-center gap-3 mb-4">
                 <img
                   src={qrCodeDataUrl}
-                  alt="Scout fundraising QR code"
-                  className="w-40 h-40 border rounded-lg"
+                  alt={`Troop 771 mulch fundraiser QR code for ${scout.displayName}`}
+                  className="w-56 rounded-lg border shadow-sm"
                 />
                 <p className="text-sm text-gray-600 text-center">
                   Scan this code to go directly to your fundraising page.
                 </p>
+                <button
+                  type="button"
+                  onClick={handleDownloadQrCode}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition duration-200 hover:bg-indigo-700"
+                >
+                  Download QR Code
+                </button>
               </div>
             ) : (
               <p className="text-gray-500 mb-4">Generating QR code...</p>
