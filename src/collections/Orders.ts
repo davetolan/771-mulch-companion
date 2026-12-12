@@ -274,6 +274,16 @@ export const Orders: CollectionConfig = {
       defaultValue: false,
     },
     {
+      name: 'deliveryRoute',
+      type: 'relationship',
+      relationTo: 'delivery-routes',
+      required: false,
+      index: true,
+      admin: {
+        description: 'Delivery route this order has been assigned to',
+      },
+    },
+    {
       name: 'anonymousDonation',
       type: 'checkbox',
       defaultValue: false,

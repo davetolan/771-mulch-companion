@@ -1,0 +1,516 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import React, { useEffect, useMemo, useState } from 'react'
+
+import './index.scss'
+
+import type { MapOrder } from './DeliveryMap'
+
+const DeliveryMap = dynamic(() => import('./DeliveryMap'), {
+  loading: () => <p>Loading map…</p>,
+  ssr: false,
+})
+
+const baseClass = 'delivery-planner'
+
+type CampaignOption = {
+  id: number
+  name: string
+  season?: string | null
+  active?: boolean | null
+}
+
+type BoardCustomer = {
+  id: number
+  name: string
+  address: string
+  address2: string | null
+  city: string
+  state: string | null
+  zip: string
+  phoneNumber: string
+  latitude: number | null
+  longitude: number | null
+  geocodeStatus: 'pending' | 'success' | 'failed'
+}
+
+type BoardOrderItem = { productName: string; count: number }
+
+type BoardOrder = {
+  id: number
+  delivered: boolean
+  deliveryInstructions: string | null
+  deliveryRoute: number | null
+  totalProductCount: number
+  items: BoardOrderItem[]
+  scout: { id: number; displayName: string } | null
+  customer: BoardCustomer | null
+}
+
+type BoardDriver = { id: number; name: string; phone: string; capacity: number }
+
+type BoardRoute = {
+  id: number
+  name: string
+  color: string | null
+  status: 'planning' | 'ready' | 'completed'
+  shareToken: string
+  driver: BoardDriver | null
+}
+
+type BoardData = { orders: BoardOrder[]; routes: BoardRoute[]; drivers: BoardDriver[] }
+
+type GeocodeResult = {
+  geocoded: number
+  failed: number
+  failedAddresses: { id: number | string; address: string }[]
+  message?: string
+}
+
+const UNASSIGNED_COLOR = '#9ca3af'
+
+function itemsSummary(items: BoardOrderItem[]) {
+  return items.map((item) => `${item.productName} x${item.count}`).join(', ')
+}
+
+const DeliveryPlanner: React.FC = () => {
+  const [campaigns, setCampaigns] = useState<CampaignOption[]>([])
+  const [campaignId, setCampaignId] = useState<number | null>(null)
+
+  const [board, setBoard] = useState<BoardData>({ orders: [], routes: [], drivers: [] })
+  const [boardLoading, setBoardLoading] = useState(false)
+  const [boardError, setBoardError] = useState<string | null>(null)
+
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<number>>(new Set())
+  const [assigningRouteId, setAssigningRouteId] = useState<number | null>(null)
+
+  const [newRouteName, setNewRouteName] = useState('')
+  const [newRouteDriverId, setNewRouteDriverId] = useState('')
+  const [creatingRoute, setCreatingRoute] = useState(false)
+
+  const [geocoding, setGeocoding] = useState(false)
+  const [geocodeResult, setGeocodeResult] = useState<GeocodeResult | null>(null)
+
+  const [copiedRouteId, setCopiedRouteId] = useState<number | null>(null)
+
+  useEffect(() => {
+    const loadCampaigns = async () => {
+      const response = await fetch('/api/campaigns?limit=100&sort=-saleStartDate', {
+        credentials: 'include',
+      })
+      const payload = (await response.json()) as { docs?: CampaignOption[]; message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to load campaigns')
+      }
+
+      const docs = payload.docs || []
+      setCampaigns(docs)
+
+      if (docs.length > 0) {
+        const active = docs.find((campaign) => campaign.active)
+        setCampaignId(active?.id ?? docs[0].id)
+      }
+    }
+
+    loadCampaigns().catch((error) => {
+      setBoardError(error instanceof Error ? error.message : 'Unable to load campaigns')
+    })
+  }, [])
+
+  const loadBoard = async (id: number) => {
+    setBoardLoading(true)
+    setBoardError(null)
+
+    try {
+      const response = await fetch(`/api/admin/deliveries/board-data?campaignId=${id}`, {
+        credentials: 'include',
+      })
+      const payload = (await response.json()) as BoardData & { message?: string }
+
+      if (!response.ok) {
+        throw new Error((payload as { message?: string }).message || 'Unable to load deliveries')
+      }
+
+      setBoard(payload)
+      setSelectedOrderIds(new Set())
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to load deliveries')
+    } finally {
+      setBoardLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (campaignId) {
+      loadBoard(campaignId)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaignId])
+
+  const routeColorById = useMemo(() => {
+    const map = new Map<number, string>()
+    board.routes.forEach((route) => map.set(route.id, route.color || UNASSIGNED_COLOR))
+    return map
+  }, [board.routes])
+
+  const unassignedOrders = useMemo(
+    () =>
+      board.orders
+        .filter((order) => order.deliveryRoute == null)
+        .sort((a, b) => (a.customer?.zip || '').localeCompare(b.customer?.zip || '')),
+    [board.orders],
+  )
+
+  const ordersByRoute = useMemo(() => {
+    const map = new Map<number, BoardOrder[]>()
+    for (const order of board.orders) {
+      if (order.deliveryRoute == null) continue
+      const list = map.get(order.deliveryRoute) || []
+      list.push(order)
+      map.set(order.deliveryRoute, list)
+    }
+    return map
+  }, [board.orders])
+
+  const mapOrders: MapOrder[] = useMemo(
+    () =>
+      board.orders
+        .filter(
+          (order) =>
+            order.customer &&
+            typeof order.customer.latitude === 'number' &&
+            typeof order.customer.longitude === 'number',
+        )
+        .map((order) => ({
+          id: order.id,
+          customerName: order.customer!.name,
+          address: order.customer!.address,
+          city: order.customer!.city,
+          zip: order.customer!.zip,
+          lat: order.customer!.latitude as number,
+          lng: order.customer!.longitude as number,
+          color:
+            order.deliveryRoute != null
+              ? routeColorById.get(order.deliveryRoute) || UNASSIGNED_COLOR
+              : UNASSIGNED_COLOR,
+          selected: selectedOrderIds.has(order.id),
+          itemsSummary: itemsSummary(order.items),
+        })),
+    [board.orders, routeColorById, selectedOrderIds],
+  )
+
+  const toggleOrder = (orderId: number) => {
+    setSelectedOrderIds((previous) => {
+      const next = new Set(previous)
+      if (next.has(orderId)) {
+        next.delete(orderId)
+      } else {
+        next.add(orderId)
+      }
+      return next
+    })
+  }
+
+  const handleAssign = async (routeId: number | null, orderIds?: number[]) => {
+    const idsToAssign = orderIds ?? Array.from(selectedOrderIds)
+    if (idsToAssign.length === 0 || !campaignId) return
+
+    setAssigningRouteId(routeId)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/assign', {
+        body: JSON.stringify({
+          orderIds: idsToAssign,
+          deliveryRouteId: routeId,
+        }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as { message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to assign orders')
+      }
+
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to assign orders')
+    } finally {
+      setAssigningRouteId(null)
+    }
+  }
+
+  const handleCreateRoute = async () => {
+    if (!newRouteName.trim() || !campaignId) return
+
+    setCreatingRoute(true)
+
+    try {
+      const response = await fetch('/api/delivery-routes', {
+        body: JSON.stringify({
+          name: newRouteName.trim(),
+          campaign: campaignId,
+          driver: newRouteDriverId || undefined,
+        }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as { message?: string; errors?: { message: string }[] }
+
+      if (!response.ok) {
+        throw new Error(payload.errors?.[0]?.message || payload.message || 'Unable to create route')
+      }
+
+      setNewRouteName('')
+      setNewRouteDriverId('')
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to create route')
+    } finally {
+      setCreatingRoute(false)
+    }
+  }
+
+  const handleGeocode = async () => {
+    if (!campaignId) return
+
+    setGeocoding(true)
+    setGeocodeResult(null)
+
+    try {
+      const response = await fetch('/api/admin/geocode-customers', {
+        body: JSON.stringify({ campaignId }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as GeocodeResult
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to geocode customers')
+      }
+
+      setGeocodeResult(payload)
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to geocode customers')
+    } finally {
+      setGeocoding(false)
+    }
+  }
+
+  const handleCopyLink = async (route: BoardRoute) => {
+    const url = `${window.location.origin}/deliveries/${route.shareToken}`
+    await navigator.clipboard.writeText(url)
+    setCopiedRouteId(route.id)
+    setTimeout(() => setCopiedRouteId(null), 2000)
+  }
+
+  const ungeocodedCount = board.orders.filter(
+    (order) => order.customer && order.customer.geocodeStatus !== 'success',
+  ).length
+
+  return (
+    <main className={baseClass}>
+      <h1>Delivery Route Planner</h1>
+      <p>
+        Group orders by area, assign them to a driver&apos;s route without overloading their
+        trailer, and get each driver a shareable link with everything they need to deliver.
+      </p>
+
+      <div className={`${baseClass}__toolbar`}>
+        <label>
+          <span>Campaign</span>
+          <select
+            onChange={(event) => setCampaignId(Number(event.target.value))}
+            value={campaignId ?? ''}
+          >
+            {campaigns.map((campaign) => (
+              <option key={campaign.id} value={campaign.id}>
+                {campaign.name}
+                {campaign.season ? ` (${campaign.season})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <button disabled={geocoding || !campaignId} onClick={handleGeocode} type="button">
+          {geocoding ? 'Geocoding…' : `Geocode addresses${ungeocodedCount ? ` (${ungeocodedCount})` : ''}`}
+        </button>
+      </div>
+
+      {geocodeResult && (
+        <div className={`${baseClass}__geocode-result`}>
+          Geocoded {geocodeResult.geocoded}, failed {geocodeResult.failed}.
+          {geocodeResult.failedAddresses.length > 0 && (
+            <ul>
+              {geocodeResult.failedAddresses.map((failure) => (
+                <li key={failure.id}>{failure.address}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {boardError && <div className={`${baseClass}__error`}>{boardError}</div>}
+      {boardLoading && <p>Loading…</p>}
+
+      <div className={`${baseClass}__body`}>
+        <div className={`${baseClass}__map-column`}>
+          <DeliveryMap orders={mapOrders} onToggleOrder={toggleOrder} />
+
+          <h2>Unassigned orders ({unassignedOrders.length})</h2>
+          <ul className={`${baseClass}__order-list`}>
+            {unassignedOrders.map((order) => (
+              <li key={order.id}>
+                <label>
+                  <input
+                    checked={selectedOrderIds.has(order.id)}
+                    onChange={() => toggleOrder(order.id)}
+                    type="checkbox"
+                  />
+                  <strong>{order.customer?.name || 'Unknown customer'}</strong>{' '}
+                  {order.customer ? `${order.customer.address}, ${order.customer.city} ${order.customer.zip}` : ''}
+                  {order.customer?.geocodeStatus !== 'success' && (
+                    <span className={`${baseClass}__badge`}> not geocoded</span>
+                  )}
+                  <br />
+                  <span>{itemsSummary(order.items)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className={`${baseClass}__routes-column`}>
+          <div className={`${baseClass}__new-route`}>
+            <h2>New delivery</h2>
+            <label>
+              <span>Name</span>
+              <input
+                onChange={(event) => setNewRouteName(event.target.value)}
+                placeholder="Route 1 – Oakwood"
+                type="text"
+                value={newRouteName}
+              />
+            </label>
+            <label>
+              <span>Driver (optional)</span>
+              <select
+                onChange={(event) => setNewRouteDriverId(event.target.value)}
+                value={newRouteDriverId}
+              >
+                <option value="">No driver yet</option>
+                {board.drivers.map((driver) => (
+                  <option key={driver.id} value={driver.id}>
+                    {driver.name} (capacity {driver.capacity})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              disabled={creatingRoute || !newRouteName.trim()}
+              onClick={handleCreateRoute}
+              type="button"
+            >
+              {creatingRoute ? 'Creating…' : '+ New Delivery'}
+            </button>
+          </div>
+
+          {selectedOrderIds.size > 0 && (
+            <div className={`${baseClass}__selection-bar`}>
+              {selectedOrderIds.size} order{selectedOrderIds.size === 1 ? '' : 's'} selected
+              <button onClick={() => handleAssign(null)} type="button">
+                Unassign
+              </button>
+            </div>
+          )}
+
+          {board.routes.map((route) => {
+            const routeOrders = ordersByRoute.get(route.id) || []
+            const totalUnits = routeOrders.reduce((sum, order) => sum + order.totalProductCount, 0)
+            const capacity = route.driver?.capacity ?? null
+            const percent = capacity ? Math.min(100, Math.round((totalUnits / capacity) * 100)) : null
+            const overCapacity = capacity != null && totalUnits > capacity
+
+            return (
+              <div className={`${baseClass}__route-card`} key={route.id}>
+                <div className={`${baseClass}__route-header`}>
+                  <span
+                    className={`${baseClass}__color-dot`}
+                    style={{ backgroundColor: route.color || UNASSIGNED_COLOR }}
+                  />
+                  <strong>{route.name}</strong>
+                  <span className={`${baseClass}__status`}>{route.status}</span>
+                </div>
+
+                <p>
+                  {route.driver
+                    ? `${route.driver.name} · ${route.driver.phone}`
+                    : 'No driver assigned yet'}
+                </p>
+
+                <p>
+                  {routeOrders.length} stop{routeOrders.length === 1 ? '' : 's'} · {totalUnits} unit
+                  {totalUnits === 1 ? '' : 's'}
+                  {capacity != null ? ` of ${capacity} capacity` : ''}
+                </p>
+
+                {percent != null && (
+                  <div className={`${baseClass}__capacity-bar`}>
+                    <div
+                      className={`${baseClass}__capacity-bar-fill${overCapacity ? ' is-over' : ''}`}
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                )}
+
+                <div className={`${baseClass}__route-actions`}>
+                  <button
+                    disabled={selectedOrderIds.size === 0 || assigningRouteId === route.id}
+                    onClick={() => handleAssign(route.id)}
+                    type="button"
+                  >
+                    {assigningRouteId === route.id
+                      ? 'Assigning…'
+                      : `Assign selected here (${selectedOrderIds.size})`}
+                  </button>
+                  <button onClick={() => handleCopyLink(route)} type="button">
+                    {copiedRouteId === route.id ? 'Link copied!' : 'Copy driver link'}
+                  </button>
+                </div>
+
+                {routeOrders.length > 0 && (
+                  <ul className={`${baseClass}__order-list`}>
+                    {routeOrders.map((order) => (
+                      <li key={order.id}>
+                        <strong>{order.customer?.name || 'Unknown customer'}</strong>{' '}
+                        {order.customer
+                          ? `${order.customer.address}, ${order.customer.city} ${order.customer.zip}`
+                          : ''}
+                        <br />
+                        <span>{itemsSummary(order.items)}</span>
+                        <button onClick={() => handleAssign(null, [order.id])} type="button">
+                          Unassign
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </main>
+  )
+}
+
+export default DeliveryPlanner

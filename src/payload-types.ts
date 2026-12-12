@@ -69,6 +69,8 @@ export interface Config {
   collections: {
     campaigns: Campaign;
     customers: Customer;
+    'delivery-routes': DeliveryRoute;
+    drivers: Driver;
     'email-templates': EmailTemplate;
     orders: Order;
     products: Product;
@@ -100,6 +102,8 @@ export interface Config {
   collectionsSelect: {
     campaigns: CampaignsSelect<false> | CampaignsSelect<true>;
     customers: CustomersSelect<false> | CustomersSelect<true>;
+    'delivery-routes': DeliveryRoutesSelect<false> | DeliveryRoutesSelect<true>;
+    drivers: DriversSelect<false> | DriversSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     products: ProductsSelect<false> | ProductsSelect<true>;
@@ -231,6 +235,22 @@ export interface Customer {
    * Legacy scout assignment. RallyUp imports assign scout credit on orders instead.
    */
   scout?: (number | null) | Scout;
+  /**
+   * Geocoded latitude, used for the delivery route planner map
+   */
+  latitude?: number | null;
+  /**
+   * Geocoded longitude, used for the delivery route planner map
+   */
+  longitude?: number | null;
+  /**
+   * Result of the last geocoding attempt for this address
+   */
+  geocodeStatus?: ('pending' | 'success' | 'failed') | null;
+  /**
+   * When this address was last geocoded
+   */
+  geocodedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -317,6 +337,7 @@ export interface User {
   resetPasswordExpiration?: string | null;
   salt?: string | null;
   hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
   loginAttempts?: number | null;
   lockUntil?: string | null;
   sessions?:
@@ -328,6 +349,50 @@ export interface User {
     | null;
   password?: string | null;
   collection: 'users';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "delivery-routes".
+ */
+export interface DeliveryRoute {
+  id: number;
+  name: string;
+  campaign: number | Campaign;
+  /**
+   * Optional — a route can be created before a driver is picked
+   */
+  driver?: (number | null) | Driver;
+  /**
+   * Hex color used for this route’s map pins and cards
+   */
+  color?: string | null;
+  status: 'planning' | 'ready' | 'completed';
+  /**
+   * Auto-generated link token used for the no-login driver view
+   */
+  shareToken?: string | null;
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "drivers".
+ */
+export interface Driver {
+  id: number;
+  name: string;
+  phone: string;
+  /**
+   * Max total product units this driver’s crew/trailer can carry
+   */
+  capacity: number;
+  /**
+   * Inactive drivers will not appear when assigning new delivery routes
+   */
+  active?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -413,6 +478,10 @@ export interface Order {
   afterFees?: number | null;
   deliveryInstructions?: string | null;
   delivered?: boolean | null;
+  /**
+   * Delivery route this order has been assigned to
+   */
+  deliveryRoute?: (number | null) | DeliveryRoute;
   anonymousDonation?: boolean | null;
   comment?: string | null;
   cancellationReason?: string | null;
@@ -1020,9 +1089,6 @@ export interface Form {
       )[]
     | null;
   submitButtonLabel?: string | null;
-  /**
-   * Choose whether to display an on-page message or redirect to a different page after they submit the form.
-   */
   confirmationType?: ('message' | 'redirect') | null;
   confirmationMessage?: {
     root: {
@@ -1042,9 +1108,6 @@ export interface Form {
   redirect?: {
     url: string;
   };
-  /**
-   * Send custom emails when the form submits. Use comma separated lists to send the same email to multiple recipients. To reference a value from this form, wrap that field's name with double curly brackets, i.e. {{firstName}}. You can use a wildcard {{*}} to output all data and {{*:table}} to format it as an HTML table in the email.
-   */
   emails?:
     | {
         emailTo?: string | null;
@@ -1053,9 +1116,6 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        /**
-         * Enter the message that should be sent in this email.
-         */
         message?: {
           root: {
             type: string;
@@ -1290,6 +1350,14 @@ export interface PayloadLockedDocument {
         value: number | Customer;
       } | null)
     | ({
+        relationTo: 'delivery-routes';
+        value: number | DeliveryRoute;
+      } | null)
+    | ({
+        relationTo: 'drivers';
+        value: number | Driver;
+      } | null)
+    | ({
         relationTo: 'email-templates';
         value: number | EmailTemplate;
       } | null)
@@ -1432,6 +1500,37 @@ export interface CustomersSelect<T extends boolean = true> {
   phoneNumber?: T;
   email?: T;
   scout?: T;
+  latitude?: T;
+  longitude?: T;
+  geocodeStatus?: T;
+  geocodedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "delivery-routes_select".
+ */
+export interface DeliveryRoutesSelect<T extends boolean = true> {
+  name?: T;
+  campaign?: T;
+  driver?: T;
+  color?: T;
+  status?: T;
+  shareToken?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "drivers_select".
+ */
+export interface DriversSelect<T extends boolean = true> {
+  name?: T;
+  phone?: T;
+  capacity?: T;
+  active?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1487,6 +1586,7 @@ export interface OrdersSelect<T extends boolean = true> {
   afterFees?: T;
   deliveryInstructions?: T;
   delivered?: T;
+  deliveryRoute?: T;
   anonymousDonation?: T;
   comment?: T;
   cancellationReason?: T;
@@ -1857,6 +1957,7 @@ export interface UsersSelect<T extends boolean = true> {
   resetPasswordExpiration?: T;
   salt?: T;
   hash?: T;
+  resetPasswordRequestedAt?: T;
   loginAttempts?: T;
   lockUntil?: T;
   sessions?:
@@ -2287,7 +2388,10 @@ export interface TaskSchedulePublish {
           value: number | Post;
         } | null);
     global?: string | null;
-    user?: (number | null) | User;
+    user?: {
+      relationTo: 'users';
+      value: number | User;
+    } | null;
   };
   output?: unknown;
 }

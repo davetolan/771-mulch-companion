@@ -8,6 +8,8 @@ import { Campaigns } from './collections/Campaigns'
 import { Categories } from './collections/Categories'
 import { ClerkWebhookEvents } from './collections/ClerkWebhookEvents'
 import { Customers } from './collections/Customers'
+import { DeliveryRoutes } from './collections/DeliveryRoutes'
+import { Drivers } from './collections/Drivers'
 import { EmailTemplates } from './collections/EmailTemplates'
 import { Media } from './collections/Media'
 import { Orders } from './collections/Orders'
@@ -40,6 +42,10 @@ export default buildConfig({
         rallyUpImport: {
           Component: '@/components/RallyUpImportAdmin',
           path: '/rallyup-import',
+        },
+        deliveryPlanner: {
+          Component: '@/components/DeliveryPlanner',
+          path: '/deliveries',
         },
       },
     },
@@ -80,6 +86,8 @@ export default buildConfig({
   collections: [
     Campaigns,
     Customers,
+    DeliveryRoutes,
+    Drivers,
     EmailTemplates,
     Orders,
     Products,

@@ -1,0 +1,141 @@
+@import '~@payloadcms/ui/scss';
+
+.delivery-planner {
+  padding: base(1);
+
+  &__toolbar {
+    align-items: flex-end;
+    display: flex;
+    gap: base(1);
+    margin-bottom: base(1);
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: base(0.2);
+    }
+  }
+
+  &__error {
+    background: var(--theme-error-100);
+    border-radius: 4px;
+    color: var(--theme-error-800);
+    margin-bottom: base(1);
+    padding: base(0.5);
+  }
+
+  &__geocode-result {
+    background: var(--theme-elevation-50);
+    border-radius: 4px;
+    margin-bottom: base(1);
+    padding: base(0.5);
+  }
+
+  &__body {
+    display: grid;
+    gap: base(1.5);
+    grid-template-columns: 2fr 1fr;
+
+    @include mid-break {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  &__order-list {
+    list-style: none;
+    margin: 0;
+    max-height: 420px;
+    overflow-y: auto;
+    padding: 0;
+
+    li {
+      border-bottom: 1px solid var(--theme-elevation-150);
+      padding: base(0.4) 0;
+    }
+  }
+
+  &__badge {
+    color: var(--theme-warning-600);
+    font-size: 0.85em;
+  }
+
+  &__new-route {
+    background: var(--theme-elevation-50);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: base(0.4);
+    margin-bottom: base(1);
+    padding: base(0.75);
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: base(0.2);
+    }
+  }
+
+  &__selection-bar {
+    align-items: center;
+    background: var(--theme-elevation-100);
+    border-radius: 6px;
+    display: flex;
+    gap: base(0.5);
+    justify-content: space-between;
+    margin-bottom: base(1);
+    padding: base(0.5) base(0.75);
+  }
+
+  &__route-card {
+    border: 1px solid var(--theme-elevation-150);
+    border-radius: 6px;
+    margin-bottom: base(1);
+    padding: base(0.75);
+  }
+
+  &__route-header {
+    align-items: center;
+    display: flex;
+    gap: base(0.4);
+  }
+
+  &__color-dot {
+    border-radius: 50%;
+    display: inline-block;
+    height: 12px;
+    width: 12px;
+  }
+
+  &__status {
+    background: var(--theme-elevation-100);
+    border-radius: 4px;
+    font-size: 0.8em;
+    margin-left: auto;
+    padding: 2px 6px;
+    text-transform: uppercase;
+  }
+
+  &__capacity-bar {
+    background: var(--theme-elevation-150);
+    border-radius: 4px;
+    height: 8px;
+    margin: base(0.4) 0;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  &__capacity-bar-fill {
+    background: var(--theme-success-500);
+    height: 100%;
+
+    &.is-over {
+      background: var(--theme-error-500);
+    }
+  }
+
+  &__route-actions {
+    display: flex;
+    gap: base(0.5);
+    margin: base(0.4) 0;
+  }
+}

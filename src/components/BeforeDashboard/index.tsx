@@ -19,6 +19,10 @@ const BeforeDashboard: React.FC = () => {
           {' for scouts, customers, and orders.'}
         </li>
         <li>
+          <a href="/admin/deliveries">Plan delivery routes</a>
+          {' by mapping orders, grouping them by area, and assigning them to drivers.'}
+        </li>
+        <li>
           <SeedButton />
           {' with a few pages, posts, and projects to jump-start your new site, then '}
           <a href="/" target="_blank">
