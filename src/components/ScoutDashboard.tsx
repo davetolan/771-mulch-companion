@@ -1,6 +1,7 @@
 'use client'
 
 import type { Scout, Campaign, User } from '@/payload-types'
+import { useClerk } from '@clerk/nextjs'
 import { format } from 'date-fns'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -39,6 +40,7 @@ export function ScoutDashboard({
   user,
 }: ScoutDashboardProps) {
   const router = useRouter()
+  const { signOut } = useClerk()
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null)
   const [qrError, setQrError] = useState<string | null>(null)
   const [isDownloading, setIsDownloading] = useState(false)
@@ -131,9 +133,16 @@ export function ScoutDashboard({
     }
   }
 
-  const handleLogout = () => {
-    document.cookie = 'payload-token=; path=/; max-age=0; samesite=lax'
-    window.location.href = '/api/dev/logout'
+  const handleLogout = async () => {
+    // Clears the dev-auth/payload-token cookies when applicable; best-effort
+    // since Clerk is the actual auth mechanism in production.
+    try {
+      await fetch('/api/dev/logout', { credentials: 'same-origin', redirect: 'manual' })
+    } catch {
+      // ignore
+    }
+
+    await signOut({ redirectUrl: '/login' })
   }
 
   const handleSaveFlyerContact = async () => {
