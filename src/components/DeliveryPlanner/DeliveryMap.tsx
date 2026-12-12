@@ -23,6 +23,12 @@ const CONTINENTAL_US_CENTER: [number, number] = [39.8283, -98.5795]
 
 function FitBounds({ points }: { points: [number, number][] }) {
   const map = useMap()
+  // Selecting a pin creates a new `points` array with the same coordinates
+  // (just re-rendered), which would otherwise re-run this effect and reset
+  // the user's zoom/pan on every click. Depend on the actual coordinates
+  // instead of the array's identity so this only re-fits when the pins
+  // themselves change.
+  const signature = points.map((point) => point.join(',')).join(';')
 
   useEffect(() => {
     if (points.length === 0) return
@@ -33,7 +39,8 @@ function FitBounds({ points }: { points: [number, number][] }) {
     }
 
     map.fitBounds(points, { padding: [32, 32] })
-  }, [map, points])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, signature])
 
   return null
 }
