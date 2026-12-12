@@ -68,6 +68,13 @@ type GeocodeResult = {
   message?: string
 }
 
+type AutoPlanResult = {
+  routesCreated: number
+  ordersAssigned: number
+  unassignedOrderIds: number[]
+  message?: string
+}
+
 const UNASSIGNED_COLOR = '#9ca3af'
 
 function itemsSummary(items: BoardOrderItem[]) {
@@ -91,6 +98,9 @@ const DeliveryPlanner: React.FC = () => {
 
   const [geocoding, setGeocoding] = useState(false)
   const [geocodeResult, setGeocodeResult] = useState<GeocodeResult | null>(null)
+
+  const [autoPlanning, setAutoPlanning] = useState(false)
+  const [autoPlanResult, setAutoPlanResult] = useState<AutoPlanResult | null>(null)
 
   const [copiedRouteId, setCopiedRouteId] = useState<number | null>(null)
 
@@ -306,6 +316,35 @@ const DeliveryPlanner: React.FC = () => {
     }
   }
 
+  const handleAutoPlan = async () => {
+    if (!campaignId) return
+
+    setAutoPlanning(true)
+    setAutoPlanResult(null)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/auto-plan', {
+        body: JSON.stringify({ campaignId }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as AutoPlanResult
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to auto-plan routes')
+      }
+
+      setAutoPlanResult(payload)
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to auto-plan routes')
+    } finally {
+      setAutoPlanning(false)
+    }
+  }
+
   const handleCopyLink = async (route: BoardRoute) => {
     const url = `${window.location.origin}/deliveries/${route.shareToken}`
     await navigator.clipboard.writeText(url)
@@ -344,6 +383,10 @@ const DeliveryPlanner: React.FC = () => {
         <button disabled={geocoding || !campaignId} onClick={handleGeocode} type="button">
           {geocoding ? 'Geocoding…' : `Geocode addresses${ungeocodedCount ? ` (${ungeocodedCount})` : ''}`}
         </button>
+
+        <button disabled={autoPlanning || !campaignId} onClick={handleAutoPlan} type="button">
+          {autoPlanning ? 'Auto-planning…' : 'Auto-plan remaining'}
+        </button>
       </div>
 
       {geocodeResult && (
@@ -355,6 +398,25 @@ const DeliveryPlanner: React.FC = () => {
                 <li key={failure.id}>{failure.address}</li>
               ))}
             </ul>
+          )}
+        </div>
+      )}
+
+      {autoPlanResult && (
+        <div className={`${baseClass}__geocode-result`}>
+          {autoPlanResult.message ||
+            `Created ${autoPlanResult.routesCreated} route${
+              autoPlanResult.routesCreated === 1 ? '' : 's'
+            }, assigned ${autoPlanResult.ordersAssigned} order${
+              autoPlanResult.ordersAssigned === 1 ? '' : 's'
+            }.`}
+          {autoPlanResult.unassignedOrderIds.length > 0 && (
+            <p>
+              {autoPlanResult.unassignedOrderIds.length} order
+              {autoPlanResult.unassignedOrderIds.length === 1 ? '' : 's'} couldn&apos;t be placed
+              (not geocoded, or no driver had room) — assign {autoPlanResult.unassignedOrderIds.length === 1 ? 'it' : 'them'}{' '}
+              manually below.
+            </p>
           )}
         </div>
       )}
