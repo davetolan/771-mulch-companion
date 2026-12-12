@@ -175,78 +175,6 @@ export default async function DashboardPage() {
       ).values(),
     )
 
-    const sendHistoryResult =
-      currentCampaign
-        ? await payload.find({
-            collection: 'scout-email-send-logs',
-            depth: 1,
-            limit: 100,
-            sort: '-sentAt',
-            where: {
-              and: [
-                {
-                  scout: {
-                    equals: scout.id,
-                  },
-                },
-                {
-                  currentCampaign: {
-                    equals: currentCampaign.id,
-                  },
-                },
-              ],
-            },
-          })
-        : { docs: [] }
-
-    const latestSendByCustomer = new Map(
-      sendHistoryResult.docs.flatMap((log) => {
-        const customer = log.customer
-
-        if (
-          typeof customer !== 'object' ||
-          customer === null ||
-          typeof customer.id !== 'number' ||
-          !log.sentAt
-        ) {
-          return []
-        }
-
-        return [[customer.id, { sentAt: log.sentAt, status: log.status }]] as const
-      }),
-    )
-
-    const previousCampaignRecipients = previousCampaignCustomers.map((customer) => ({
-      ...customer,
-      lastSentAt: latestSendByCustomer.get(customer.id)?.sentAt ?? null,
-      lastSentStatus: latestSendByCustomer.get(customer.id)?.status ?? null,
-    }))
-
-    const recentSendHistory = sendHistoryResult.docs.flatMap((log) => {
-      const customer = log.customer
-
-      if (
-        typeof customer !== 'object' ||
-        customer === null ||
-        typeof customer.id !== 'number' ||
-        typeof customer.name !== 'string'
-      ) {
-        return []
-      }
-
-      return [
-        {
-          customerId: customer.id,
-          customerName: customer.name,
-          id: log.id,
-          recipientEmail: log.recipientEmail,
-          sentAt: log.sentAt,
-          status: log.status,
-          subject: log.subject,
-        },
-      ]
-    })
-
     const outreachDraft =
       currentCampaign && previousCampaign
         ? {
@@ -270,8 +198,7 @@ export default async function DashboardPage() {
         campaign={currentCampaign}
         outreachDraft={outreachDraft}
         previousCampaign={previousCampaign}
-        previousCampaignCustomers={previousCampaignRecipients}
-        recentSendHistory={recentSendHistory}
+        previousCampaignCustomers={previousCampaignCustomers}
         user={user}
       />
     )

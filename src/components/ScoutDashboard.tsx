@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { generateQRCodeDataURL } from '@/utilities/generateQRCode'
 import { renderEmailTemplate } from '@/utilities/renderEmailTemplate'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import MulchDoorHangerFlyer from './MulchDoorHangerFlyer'
@@ -27,17 +26,6 @@ interface ScoutDashboardProps {
     email: string
     name: string
     previousOrder: string
-    lastSentAt: string | null
-    lastSentStatus: 'failed' | 'sent' | null
-  }>
-  recentSendHistory: Array<{
-    customerId: number
-    customerName: string
-    id: number
-    recipientEmail: string
-    sentAt: string
-    status: 'failed' | 'sent'
-    subject: string
   }>
   user: User
 }
@@ -48,7 +36,6 @@ export function ScoutDashboard({
   previousCampaign,
   outreachDraft,
   previousCampaignCustomers,
-  recentSendHistory,
   user,
 }: ScoutDashboardProps) {
   const router = useRouter()
@@ -62,17 +49,13 @@ export function ScoutDashboard({
   const [flyerPhone, setFlyerPhone] = useState(scout.flyerPhone ?? '')
   const [subjectTemplate, setSubjectTemplate] = useState(outreachDraft?.subjectTemplate ?? '')
   const [bodyTemplate, setBodyTemplate] = useState(outreachDraft?.bodyTemplate ?? '')
-  const [selectedCustomerIds, setSelectedCustomerIds] = useState<number[]>(
-    previousCampaignCustomers.map((customer) => customer.id),
-  )
   const [previewCustomerId, setPreviewCustomerId] = useState<number | null>(
     previousCampaignCustomers[0]?.id ?? null,
   )
   const [copyMessage, setCopyMessage] = useState<string | null>(null)
+  const [copiedCustomerId, setCopiedCustomerId] = useState<number | null>(null)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
-  const [sendMessage, setSendMessage] = useState<string | null>(null)
   const [isSavingDraft, setIsSavingDraft] = useState(false)
-  const [isSendingEmails, setIsSendingEmails] = useState(false)
   const [isSavingFlyerContact, setIsSavingFlyerContact] = useState(false)
   const [flyerContactMessage, setFlyerContactMessage] = useState<string | null>(null)
 
@@ -186,9 +169,6 @@ export function ScoutDashboard({
     }
   }
 
-  const selectedRecipients = previousCampaignCustomers.filter((customer) =>
-    selectedCustomerIds.includes(customer.id),
-  )
   const canDownloadFlyer = Boolean(qrCodeDataUrl) && !isDownloading
   const flyerContactSummary = flyerPhone
     ? `Flyer contact: ${flyerEmail || scout.email} and ${flyerPhone}`
@@ -196,43 +176,58 @@ export function ScoutDashboard({
 
   const previewCustomer =
     previousCampaignCustomers.find((customer) => customer.id === previewCustomerId) ||
-    selectedRecipients[0] ||
     previousCampaignCustomers[0] ||
     null
 
-  const renderedPreview =
-    campaign && previousCampaign && previewCustomer
-      ? renderEmailTemplate({
-          campaignName: campaign.name,
-          campaignSeason: campaign.season,
-          customerFirstName: previewCustomer.name.trim().split(/\s+/)[0] || previewCustomer.name,
-          customerName: previewCustomer.name,
-          deliveryDate: campaign.deliveryDate,
-          fundraisingUrl: scout.externalFundraisingUrl,
-          previousCampaignName: previousCampaign.name,
-          previousCampaignSeason: previousCampaign.season,
-          previousOrder: previewCustomer.previousOrder,
-          saleEndDate: campaign.saleEndDate,
-          scoutName: scout.displayName,
-          template: {
-            body: bodyTemplate,
-            subject: subjectTemplate,
-          },
-        })
-      : null
+  type OutreachCustomer = (typeof previousCampaignCustomers)[number]
 
-  const toggleCustomer = (customerId: number, checked: boolean) => {
-    setSelectedCustomerIds((current) =>
-      checked ? [...new Set([...current, customerId])] : current.filter((id) => id !== customerId),
-    )
+  const renderEmailForCustomer = (customer: OutreachCustomer) => {
+    if (!campaign || !previousCampaign) return null
+
+    return renderEmailTemplate({
+      campaignName: campaign.name,
+      campaignSeason: campaign.season,
+      customerFirstName: customer.name.trim().split(/\s+/)[0] || customer.name,
+      customerName: customer.name,
+      deliveryDate: campaign.deliveryDate,
+      fundraisingUrl: scout.externalFundraisingUrl,
+      previousCampaignName: previousCampaign.name,
+      previousCampaignSeason: previousCampaign.season,
+      previousOrder: customer.previousOrder,
+      saleEndDate: campaign.saleEndDate,
+      scoutName: scout.displayName,
+      template: {
+        body: bodyTemplate,
+        subject: subjectTemplate,
+      },
+    })
   }
 
-  const handleSelectAllCustomers = () => {
-    setSelectedCustomerIds(previousCampaignCustomers.map((customer) => customer.id))
+  const renderedPreview = previewCustomer ? renderEmailForCustomer(previewCustomer) : null
+
+  const getMailtoHref = (customer: OutreachCustomer) => {
+    const rendered = renderEmailForCustomer(customer)
+    if (!rendered) return undefined
+
+    const params = new URLSearchParams({
+      body: rendered.body,
+      subject: rendered.subject,
+    })
+
+    return `mailto:${encodeURIComponent(customer.email)}?${params.toString()}`
   }
 
-  const handleClearSelectedCustomers = () => {
-    setSelectedCustomerIds([])
+  const handleCopyForCustomer = async (customer: OutreachCustomer) => {
+    const rendered = renderEmailForCustomer(customer)
+    if (!rendered) return
+
+    try {
+      await navigator.clipboard.writeText(`Subject: ${rendered.subject}\n\n${rendered.body}`)
+      setCopiedCustomerId(customer.id)
+    } catch (error) {
+      console.error('Copy email failed', error)
+      setCopiedCustomerId(null)
+    }
   }
 
   const handleSaveDraft = async () => {
@@ -267,48 +262,6 @@ export function ScoutDashboard({
       setSaveMessage(error instanceof Error ? error.message : 'Unable to save draft')
     } finally {
       setIsSavingDraft(false)
-    }
-  }
-
-  const handleSendEmails = async () => {
-    if (!outreachDraft || selectedCustomerIds.length === 0) return
-
-    setIsSendingEmails(true)
-    setSendMessage(null)
-
-    try {
-      const response = await fetch('/api/scout/outreach/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          bodyTemplate,
-          currentCampaignId: outreachDraft.currentCampaignId,
-          customerIds: selectedCustomerIds,
-          previousCampaignId: outreachDraft.previousCampaignId,
-          subjectTemplate,
-        }),
-      })
-
-      const payload = (await response.json()) as {
-        failedCount?: number
-        message?: string
-        sentCount?: number
-      }
-
-      if (!response.ok) {
-        throw new Error(payload.message || 'Unable to send emails')
-      }
-
-      setSendMessage(
-        `Sent ${payload.sentCount ?? 0} email${payload.sentCount === 1 ? '' : 's'}${payload.failedCount ? `, ${payload.failedCount} failed` : ''}.`,
-      )
-      router.refresh()
-    } catch (error) {
-      setSendMessage(error instanceof Error ? error.message : 'Unable to send emails')
-    } finally {
-      setIsSendingEmails(false)
     }
   }
 
@@ -566,16 +519,14 @@ export function ScoutDashboard({
           {campaign ? (
             <div className="space-y-4">
               <p className="text-gray-600">
-                Edit your outreach draft, preview merge variables for a specific customer, choose
-                who should receive it, and send through Resend.
+                Edit your outreach draft, then send each email yourself from your own inbox so it
+                doesn&apos;t look like bulk mail to your past customers.
               </p>
 
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                Emails sent from this tool will not come directly from your personal email address.
-                They will be sent from the Troop 771 sending address, such as
-                `troop771@tolantech.com`, and replies will go to your flyer email when one is set.
-                If you want the message to come from your own inbox, use the preview and `Copy
-                Preview`, then send it from your email account instead.
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
+                For each customer below, click <strong>Open in Mail</strong> to launch your email
+                app with their message already filled in, or <strong>Copy</strong> to paste it
+                into your own email yourself. Nothing is sent from this app.
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -656,79 +607,53 @@ export function ScoutDashboard({
                     >
                       {isSavingDraft ? 'Saving...' : 'Save Draft'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleSendEmails}
-                      disabled={isSendingEmails || selectedCustomerIds.length === 0}
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition duration-200 hover:bg-blue-700 disabled:opacity-50"
-                    >
-                      {isSendingEmails
-                        ? 'Sending...'
-                        : `Send to ${selectedCustomerIds.length} customer${selectedCustomerIds.length === 1 ? '' : 's'}`}
-                    </button>
                   </div>
 
                   {saveMessage && <p className="text-sm text-gray-600">{saveMessage}</p>}
-                  {sendMessage && <p className="text-sm text-gray-600">{sendMessage}</p>}
 
                   <div className="rounded-lg border border-gray-200 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h3 className="text-lg font-semibold text-gray-900">Recipients</h3>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={handleSelectAllCustomers}
-                          className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900 transition duration-200 hover:bg-slate-200"
-                        >
-                          Select All
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleClearSelectedCustomers}
-                          className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900 transition duration-200 hover:bg-slate-200"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    </div>
+                    <h3 className="text-lg font-semibold text-gray-900">Recipients</h3>
 
                     <div className="mt-4 space-y-3">
                       {previousCampaignCustomers.map((customer) => (
-                        <label
+                        <div
                           key={customer.id}
                           className="flex items-start gap-3 rounded-lg border border-gray-200 p-3"
                         >
-                          <Checkbox
-                            checked={selectedCustomerIds.includes(customer.id)}
-                            onCheckedChange={(checked) =>
-                              toggleCustomer(customer.id, checked === true)
-                            }
-                          />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <p className="font-medium text-gray-900">{customer.name}</p>
                                 <p className="text-sm text-gray-600">{customer.email}</p>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => setPreviewCustomerId(customer.id)}
-                                className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-900 transition duration-200 hover:bg-slate-200"
-                              >
-                                Preview
-                              </button>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewCustomerId(customer.id)}
+                                  className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-900 transition duration-200 hover:bg-slate-200"
+                                >
+                                  Preview
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyForCustomer(customer)}
+                                  className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-900 transition duration-200 hover:bg-slate-200"
+                                >
+                                  {copiedCustomerId === customer.id ? 'Copied!' : 'Copy'}
+                                </button>
+                                <a
+                                  href={getMailtoHref(customer)}
+                                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition duration-200 hover:bg-blue-700"
+                                >
+                                  Open in Mail
+                                </a>
+                              </div>
                             </div>
                             <p className="mt-2 text-sm text-gray-700">
                               Previous order: {customer.previousOrder}
                             </p>
-                            {customer.lastSentAt && (
-                              <p className="mt-1 text-xs text-gray-500">
-                                Last send: {format(new Date(customer.lastSentAt), 'MMM dd, yyyy h:mm a')} (
-                                {customer.lastSentStatus})
-                              </p>
-                            )}
                           </div>
-                        </label>
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -757,43 +682,6 @@ export function ScoutDashboard({
                       </pre>
                     </div>
                   )}
-
-                  <div className="rounded-lg border border-gray-200 p-4">
-                    <h3 className="text-lg font-semibold text-gray-900">Send History</h3>
-                    {recentSendHistory.length > 0 ? (
-                      <div className="mt-3 space-y-3">
-                        {recentSendHistory.map((entry) => (
-                          <div
-                            key={entry.id}
-                            className="rounded-lg border border-gray-200 p-3 text-sm text-gray-700"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="font-medium text-gray-900">
-                                {entry.customerName} ({entry.recipientEmail})
-                              </p>
-                              <span
-                                className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                                  entry.status === 'sent'
-                                    ? 'bg-green-100 text-green-800'
-                                    : 'bg-red-100 text-red-800'
-                                }`}
-                              >
-                                {entry.status}
-                              </span>
-                            </div>
-                            <p className="mt-1">{entry.subject}</p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              {format(new Date(entry.sentAt), 'MMM dd, yyyy h:mm a')}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-sm text-gray-500">
-                        No outreach emails have been sent for this campaign yet.
-                      </p>
-                    )}
-                  </div>
                 </>
               )}
             </div>
