@@ -14,6 +14,44 @@ function timingSafeStringEqual(left: string, right: string) {
   return result === 0
 }
 
+export async function GET(request: Request) {
+  const secret = process.env.PAYLOAD_SECRET?.trim() || ''
+  const provided = request.headers.get('x-bootstrap-secret')?.trim() || ''
+
+  if (!secret || !provided || !timingSafeStringEqual(provided, secret)) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+  }
+
+  const email = new URL(request.url).searchParams.get('email')?.trim() || ''
+
+  if (!email) {
+    return NextResponse.json({ message: 'email query param is required' }, { status: 400 })
+  }
+
+  const payload = await getPayload({ config })
+
+  const result = await payload.find({
+    collection: 'users',
+    depth: 0,
+    limit: 5,
+    where: {
+      email: {
+        equals: email,
+      },
+    },
+  })
+
+  return NextResponse.json({
+    matches: result.docs.map((doc) => ({
+      email: doc.email,
+      id: doc.id,
+      lockedUntil: doc.lockUntil && new Date(doc.lockUntil) > new Date() ? doc.lockUntil : null,
+      loginAttempts: doc.loginAttempts ?? 0,
+      roles: doc.roles,
+    })),
+  })
+}
+
 export async function POST(request: Request) {
   const secret = process.env.PAYLOAD_SECRET?.trim() || ''
   const provided = request.headers.get('x-bootstrap-secret')?.trim() || ''
