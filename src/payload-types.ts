@@ -260,9 +260,9 @@ export interface Scout {
    */
   flyerPhone?: string | null;
   /**
-   * Full URL from external fundraising system (e.g., https://fundraising-system.com/scout/abc123)
+   * Full URL from external fundraising system (e.g., https://fundraising-system.com/scout/abc123). Leave blank between campaigns.
    */
-  externalFundraisingUrl: string;
+  externalFundraisingUrl?: string | null;
   /**
    * Neighborhood from RallyUp participant registration
    */

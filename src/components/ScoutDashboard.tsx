@@ -199,7 +199,7 @@ export function ScoutDashboard({
       customerFirstName: customer.name.trim().split(/\s+/)[0] || customer.name,
       customerName: customer.name,
       deliveryDate: campaign.deliveryDate,
-      fundraisingUrl: scout.externalFundraisingUrl,
+      fundraisingUrl: scout.externalFundraisingUrl || '',
       previousCampaignName: previousCampaign.name,
       previousCampaignSeason: previousCampaign.season,
       previousOrder: customer.previousOrder,
@@ -347,14 +347,20 @@ export function ScoutDashboard({
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700">Fundraising Link</label>
-                <a
-                  href={scout.externalFundraisingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-600 hover:text-blue-800 underline break-all"
-                >
-                  {scout.externalFundraisingUrl}
-                </a>
+                {scout.externalFundraisingUrl ? (
+                  <a
+                    href={scout.externalFundraisingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:text-blue-800 underline break-all"
+                  >
+                    {scout.externalFundraisingUrl}
+                  </a>
+                ) : (
+                  <p className="text-sm text-gray-500">
+                    Not set yet for this campaign. Check back once the campaign starts.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700">Status</label>
@@ -509,7 +515,7 @@ export function ScoutDashboard({
                 </p>
                 <MulchDoorHangerFlyer
                   scoutName={scout.displayName}
-                  fundraiserUrl={scout.externalFundraisingUrl}
+                  fundraiserUrl={scout.externalFundraisingUrl || ''}
                   orderDeadline={format(new Date(campaign.saleEndDate), 'MMM dd, yyyy')}
                   deliveryDate={format(new Date(campaign.deliveryDate), 'MMM dd, yyyy')}
                   phone={flyerPhone || undefined}

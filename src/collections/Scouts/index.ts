@@ -69,11 +69,13 @@ export const Scouts: CollectionConfig = {
     {
       name: 'externalFundraisingUrl',
       type: 'text',
-      required: true,
+      required: false,
       validate: (value: string | string[] | null | undefined) => {
         const url = Array.isArray(value) ? value[0] : value
 
-        if (!url) return 'External fundraising URL is required'
+        // Empty is allowed between campaigns, e.g. after last year's links
+        // are bulk-cleared and before this year's RallyUp import runs.
+        if (!url) return true
 
         try {
           // Validate that it's a proper URL
@@ -85,7 +87,7 @@ export const Scouts: CollectionConfig = {
       },
       admin: {
         description:
-          'Full URL from external fundraising system (e.g., https://fundraising-system.com/scout/abc123)',
+          'Full URL from external fundraising system (e.g., https://fundraising-system.com/scout/abc123). Leave blank between campaigns.',
       },
     },
     {
