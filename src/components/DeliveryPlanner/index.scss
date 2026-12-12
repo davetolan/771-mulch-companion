@@ -138,4 +138,25 @@
     gap: base(0.5);
     margin: base(0.4) 0;
   }
+
+  &__map-wrapper {
+    margin-bottom: base(1);
+  }
+
+  &__map-draw {
+    align-items: center;
+    background: var(--theme-elevation-50);
+    border: 1px solid var(--theme-elevation-150);
+    border-top: none;
+    border-radius: 0 0 6px 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: base(0.5);
+    padding: base(0.5) base(0.75);
+
+    span {
+      color: var(--theme-elevation-600);
+      font-size: 0.9em;
+    }
+  }
 }

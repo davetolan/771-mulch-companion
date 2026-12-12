@@ -205,11 +205,16 @@ const DeliveryPlanner: React.FC = () => {
             order.deliveryRoute != null
               ? routeColorById.get(order.deliveryRoute) || UNASSIGNED_COLOR
               : UNASSIGNED_COLOR,
+          units: order.totalProductCount,
           selected: selectedOrderIds.has(order.id),
           itemsSummary: itemsSummary(order.items),
         })),
     [board.orders, routeColorById, selectedOrderIds],
   )
+
+  const handleAreaSelect = (orderIds: number[]) => {
+    setSelectedOrderIds(new Set(orderIds))
+  }
 
   const toggleOrder = (orderId: number) => {
     setSelectedOrderIds((previous) => {
@@ -426,7 +431,7 @@ const DeliveryPlanner: React.FC = () => {
 
       <div className={`${baseClass}__body`}>
         <div className={`${baseClass}__map-column`}>
-          <DeliveryMap orders={mapOrders} onToggleOrder={toggleOrder} />
+          <DeliveryMap onAreaSelect={handleAreaSelect} onToggleOrder={toggleOrder} orders={mapOrders} />
 
           <h2>Unassigned orders ({unassignedOrders.length})</h2>
           <ul className={`${baseClass}__order-list`}>

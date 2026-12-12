@@ -3,8 +3,8 @@
 import 'leaflet/dist/leaflet.css'
 
 import L from 'leaflet'
-import { useEffect, useMemo } from 'react'
-import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
+import { useEffect, useMemo, useState } from 'react'
+import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 
 export type MapOrder = {
   id: number
@@ -14,14 +14,17 @@ export type MapOrder = {
   zip: string
   lat: number
   lng: number
+  units: number
   color: string
   selected: boolean
   itemsSummary: string
 }
 
-const CONTINENTAL_US_CENTER: [number, number] = [39.8283, -98.5795]
+type LatLngTuple = [number, number]
 
-function FitBounds({ points }: { points: [number, number][] }) {
+const CONTINENTAL_US_CENTER: LatLngTuple = [39.8283, -98.5795]
+
+function FitBounds({ points }: { points: LatLngTuple[] }) {
   const map = useMap()
   // Selecting a pin creates a new `points` array with the same coordinates
   // (just re-rendered), which would otherwise re-run this effect and reset
@@ -45,6 +48,49 @@ function FitBounds({ points }: { points: [number, number][] }) {
   return null
 }
 
+// Standard ray-casting point-in-polygon test — fine for a small, hand-drawn
+// area like this (no need to account for geodesic curvature).
+function isPointInPolygon(point: LatLngTuple, polygon: LatLngTuple[]): boolean {
+  const [x, y] = point
+  let inside = false
+
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i]
+    const [xj, yj] = polygon[j]
+    const intersects = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi
+    if (intersects) inside = !inside
+  }
+
+  return inside
+}
+
+function DrawControl({
+  active,
+  onAddPoint,
+}: {
+  active: boolean
+  onAddPoint: (point: LatLngTuple) => void
+}) {
+  const map = useMap()
+
+  useEffect(() => {
+    if (active) {
+      map.doubleClickZoom.disable()
+    } else {
+      map.doubleClickZoom.enable()
+    }
+  }, [active, map])
+
+  useMapEvents({
+    click(event) {
+      if (!active) return
+      onAddPoint([event.latlng.lat, event.latlng.lng])
+    },
+  })
+
+  return null
+}
+
 function makeIcon(color: string, selected: boolean) {
   const size = selected ? 22 : 16
 
@@ -61,43 +107,128 @@ function makeIcon(color: string, selected: boolean) {
 export default function DeliveryMap({
   orders,
   onToggleOrder,
+  onAreaSelect,
 }: {
   orders: MapOrder[]
   onToggleOrder: (orderId: number) => void
+  onAreaSelect: (orderIds: number[]) => void
 }) {
-  const points = useMemo<[number, number][]>(
-    () => orders.map((order) => [order.lat, order.lng]),
-    [orders],
-  )
+  const [drawing, setDrawing] = useState(false)
+  const [drawPoints, setDrawPoints] = useState<LatLngTuple[]>([])
+  const [closedShape, setClosedShape] = useState<LatLngTuple[] | null>(null)
+  const [areaSummary, setAreaSummary] = useState<{ count: number; units: number } | null>(null)
+
+  const points = useMemo<LatLngTuple[]>(() => orders.map((order) => [order.lat, order.lng]), [orders])
+
+  const startDrawing = () => {
+    setDrawing(true)
+    setDrawPoints([])
+    setClosedShape(null)
+    setAreaSummary(null)
+  }
+
+  const cancelDrawing = () => {
+    setDrawing(false)
+    setDrawPoints([])
+  }
+
+  const clearShape = () => {
+    setDrawing(false)
+    setDrawPoints([])
+    setClosedShape(null)
+    setAreaSummary(null)
+  }
+
+  const finishDrawing = () => {
+    if (drawPoints.length < 3) return
+
+    const shape = drawPoints
+    setClosedShape(shape)
+    setDrawing(false)
+    setDrawPoints([])
+
+    const matched = orders.filter((order) => isPointInPolygon([order.lat, order.lng], shape))
+    setAreaSummary({
+      count: matched.length,
+      units: matched.reduce((sum, order) => sum + order.units, 0),
+    })
+    onAreaSelect(matched.map((order) => order.id))
+  }
 
   return (
-    <MapContainer
-      center={points[0] ?? CONTINENTAL_US_CENTER}
-      scrollWheelZoom
-      style={{ height: '480px', width: '100%' }}
-      zoom={points.length ? 12 : 4}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      <FitBounds points={points} />
-      {orders.map((order) => (
-        <Marker
-          eventHandlers={{ click: () => onToggleOrder(order.id) }}
-          icon={makeIcon(order.color, order.selected)}
-          key={order.id}
-          position={[order.lat, order.lng]}
-        >
-          <Popup>
-            <strong>{order.customerName}</strong>
-            <br />
-            {order.address}, {order.city} {order.zip}
-            <br />
-            {order.itemsSummary}
-          </Popup>
-        </Marker>
-      ))}
-    </MapContainer>
+    <div className="delivery-planner__map-wrapper">
+      <MapContainer
+        center={points[0] ?? CONTINENTAL_US_CENTER}
+        scrollWheelZoom
+        style={{ height: '480px', width: '100%' }}
+        zoom={points.length ? 12 : 4}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <FitBounds points={points} />
+        <DrawControl active={drawing} onAddPoint={(point) => setDrawPoints((prev) => [...prev, point])} />
+
+        {drawPoints.length > 0 && (
+          <Polyline pathOptions={{ color: '#2563eb', dashArray: '6 6' }} positions={drawPoints} />
+        )}
+        {closedShape && (
+          <Polygon
+            pathOptions={{ color: '#2563eb', fillColor: '#2563eb', fillOpacity: 0.12 }}
+            positions={closedShape}
+          />
+        )}
+
+        {orders.map((order) => (
+          <Marker
+            eventHandlers={{ click: () => onToggleOrder(order.id) }}
+            icon={makeIcon(order.color, order.selected)}
+            key={order.id}
+            position={[order.lat, order.lng]}
+          >
+            <Popup>
+              <strong>{order.customerName}</strong>
+              <br />
+              {order.address}, {order.city} {order.zip}
+              <br />
+              {order.itemsSummary}
+            </Popup>
+          </Marker>
+        ))}
+      </MapContainer>
+
+      <div className="delivery-planner__map-draw">
+        {!drawing && !closedShape && (
+          <button onClick={startDrawing} type="button">
+            Draw area
+          </button>
+        )}
+
+        {drawing && (
+          <>
+            <span>Click the map to outline an area ({drawPoints.length} point{drawPoints.length === 1 ? '' : 's'})</span>
+            <button disabled={drawPoints.length < 3} onClick={finishDrawing} type="button">
+              Finish shape
+            </button>
+            <button onClick={cancelDrawing} type="button">
+              Cancel
+            </button>
+          </>
+        )}
+
+        {!drawing && areaSummary && (
+          <>
+            <span>
+              {areaSummary.count} order{areaSummary.count === 1 ? '' : 's'}, {areaSummary.units} bag
+              {areaSummary.units === 1 ? '' : 's'} in this area — selected below
+            </span>
+            <button onClick={clearShape} type="button">
+              Clear shape
+            </button>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
