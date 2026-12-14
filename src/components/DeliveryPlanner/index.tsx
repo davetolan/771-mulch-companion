@@ -111,7 +111,11 @@ const DeliveryPlanner: React.FC = () => {
   const [autoPlanResult, setAutoPlanResult] = useState<AutoPlanResult | null>(null)
 
   const [copiedRouteId, setCopiedRouteId] = useState<number | null>(null)
+  const [copyLinkErrorRouteId, setCopyLinkErrorRouteId] = useState<number | null>(null)
   const [hideDelivered, setHideDelivered] = useState(false)
+  const [updatingStatusRouteId, setUpdatingStatusRouteId] = useState<number | null>(null)
+  const [unassignedSearch, setUnassignedSearch] = useState('')
+  const [actionMessage, setActionMessage] = useState<string | null>(null)
 
   useEffect(() => {
     const loadCampaigns = async () => {
@@ -182,6 +186,36 @@ const DeliveryPlanner: React.FC = () => {
     [board.orders],
   )
 
+  const filteredUnassignedOrders = useMemo(() => {
+    const query = unassignedSearch.trim().toLowerCase()
+    if (!query) return unassignedOrders
+
+    return unassignedOrders.filter((order) => {
+      const customer = order.customer
+      if (!customer) return false
+      const haystack = `${customer.name} ${customer.address} ${customer.city} ${customer.zip}`.toLowerCase()
+      return haystack.includes(query)
+    })
+  }, [unassignedOrders, unassignedSearch])
+
+  const allFilteredSelected =
+    filteredUnassignedOrders.length > 0 &&
+    filteredUnassignedOrders.every((order) => selectedOrderIds.has(order.id))
+
+  const toggleSelectAllFiltered = () => {
+    setSelectedOrderIds((previous) => {
+      if (allFilteredSelected) {
+        const next = new Set(previous)
+        filteredUnassignedOrders.forEach((order) => next.delete(order.id))
+        return next
+      }
+
+      const next = new Set(previous)
+      filteredUnassignedOrders.forEach((order) => next.add(order.id))
+      return next
+    })
+  }
+
   const ordersByRoute = useMemo(() => {
     const map = new Map<number, BoardOrder[]>()
     for (const order of board.orders) {
@@ -247,6 +281,7 @@ const DeliveryPlanner: React.FC = () => {
     if (idsToAssign.length === 0 || !campaignId) return
 
     setAssigningRouteId(routeId)
+    setActionMessage(null)
 
     try {
       const response = await fetch('/api/admin/deliveries/assign', {
@@ -265,6 +300,13 @@ const DeliveryPlanner: React.FC = () => {
         throw new Error(payload.message || 'Unable to assign orders')
       }
 
+      const count = idsToAssign.length
+      setActionMessage(
+        routeId == null
+          ? `Unassigned ${count} order${count === 1 ? '' : 's'}.`
+          : `Assigned ${count} order${count === 1 ? '' : 's'}.`,
+      )
+      setTimeout(() => setActionMessage(null), 4000)
       await loadBoard(campaignId)
     } catch (error) {
       setBoardError(error instanceof Error ? error.message : 'Unable to assign orders')
@@ -398,11 +440,45 @@ const DeliveryPlanner: React.FC = () => {
     }
   }
 
+  const handleStatusChange = async (routeId: number, status: BoardRoute['status']) => {
+    if (!campaignId) return
+
+    setUpdatingStatusRouteId(routeId)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/route-status', {
+        body: JSON.stringify({ routeId, status }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as { message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to update route status')
+      }
+
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to update route status')
+    } finally {
+      setUpdatingStatusRouteId(null)
+    }
+  }
+
   const handleCopyLink = async (route: BoardRoute) => {
     const url = `${window.location.origin}/deliveries/${route.shareToken}`
-    await navigator.clipboard.writeText(url)
-    setCopiedRouteId(route.id)
-    setTimeout(() => setCopiedRouteId(null), 2000)
+
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedRouteId(route.id)
+      setCopyLinkErrorRouteId(null)
+      setTimeout(() => setCopiedRouteId(null), 2000)
+    } catch {
+      setCopyLinkErrorRouteId(route.id)
+      setTimeout(() => setCopyLinkErrorRouteId(null), 4000)
+    }
   }
 
   const ungeocodedCount = board.orders.filter(
@@ -488,15 +564,38 @@ const DeliveryPlanner: React.FC = () => {
       )}
 
       {boardError && <div className={`${baseClass}__error`}>{boardError}</div>}
+      {actionMessage && <div className={`${baseClass}__action-message`}>{actionMessage}</div>}
       {boardLoading && <p>Loading…</p>}
 
       <div className={`${baseClass}__body`}>
         <div className={`${baseClass}__map-column`}>
           <DeliveryMap onAreaSelect={handleAreaSelect} onToggleOrder={toggleOrder} orders={mapOrders} />
 
-          <h2>Unassigned orders ({unassignedOrders.length})</h2>
+          <h2>
+            Unassigned orders ({filteredUnassignedOrders.length}
+            {unassignedSearch.trim() ? ` of ${unassignedOrders.length}` : ''})
+          </h2>
+
+          <div className={`${baseClass}__unassigned-controls`}>
+            <input
+              onChange={(event) => setUnassignedSearch(event.target.value)}
+              placeholder="Search name, address, or zip…"
+              type="text"
+              value={unassignedSearch}
+            />
+            <label>
+              <input
+                checked={allFilteredSelected}
+                disabled={filteredUnassignedOrders.length === 0}
+                onChange={toggleSelectAllFiltered}
+                type="checkbox"
+              />
+              Select all{unassignedSearch.trim() ? ' shown' : ''}
+            </label>
+          </div>
+
           <ul className={`${baseClass}__order-list`}>
-            {unassignedOrders.map((order) => (
+            {filteredUnassignedOrders.map((order) => (
               <li key={order.id}>
                 <label>
                   <input
@@ -514,6 +613,9 @@ const DeliveryPlanner: React.FC = () => {
                 </label>
               </li>
             ))}
+            {filteredUnassignedOrders.length === 0 && unassignedOrders.length > 0 && (
+              <li>No unassigned orders match &ldquo;{unassignedSearch}&rdquo;.</li>
+            )}
           </ul>
         </div>
 
@@ -576,7 +678,19 @@ const DeliveryPlanner: React.FC = () => {
                     style={{ backgroundColor: route.color || UNASSIGNED_COLOR }}
                   />
                   <strong>{route.name}</strong>
-                  <span className={`${baseClass}__status`}>{route.status}</span>
+                  <select
+                    aria-label={`Status for ${route.name}`}
+                    className={`${baseClass}__status`}
+                    disabled={updatingStatusRouteId === route.id}
+                    onChange={(event) =>
+                      handleStatusChange(route.id, event.target.value as BoardRoute['status'])
+                    }
+                    value={route.status}
+                  >
+                    <option value="planning">Planning</option>
+                    <option value="ready">Ready</option>
+                    <option value="completed">Completed</option>
+                  </select>
                 </div>
 
                 <p>
@@ -589,6 +703,12 @@ const DeliveryPlanner: React.FC = () => {
                   {routeOrders.length} stop{routeOrders.length === 1 ? '' : 's'} · {totalUnits} unit
                   {totalUnits === 1 ? '' : 's'}
                   {capacity != null ? ` of ${capacity} capacity` : ''}
+                  {overCapacity && (
+                    <span className={`${baseClass}__over-badge`}>
+                      {' '}
+                      over by {totalUnits - (capacity as number)}
+                    </span>
+                  )}
                 </p>
 
                 {percent != null && (
@@ -611,7 +731,11 @@ const DeliveryPlanner: React.FC = () => {
                       : `Assign selected here (${selectedOrderIds.size})`}
                   </button>
                   <button onClick={() => handleCopyLink(route)} type="button">
-                    {copiedRouteId === route.id ? 'Link copied!' : 'Copy driver link'}
+                    {copiedRouteId === route.id
+                      ? 'Link copied!'
+                      : copyLinkErrorRouteId === route.id
+                        ? "Couldn't copy — try again"
+                        : 'Copy driver link'}
                   </button>
                 </div>
 
@@ -631,6 +755,7 @@ const DeliveryPlanner: React.FC = () => {
                         <span>{itemsSummary(order.items)}</span>
                         <div className={`${baseClass}__stop-actions`}>
                           <button
+                            aria-label={`Move ${order.customer?.name || 'this stop'} up`}
                             disabled={index === 0 || reorderingRouteId === route.id}
                             onClick={() => handleReorder(route.id, order.id, 'up')}
                             type="button"
@@ -638,6 +763,7 @@ const DeliveryPlanner: React.FC = () => {
                             ↑
                           </button>
                           <button
+                            aria-label={`Move ${order.customer?.name || 'this stop'} down`}
                             disabled={index === routeOrders.length - 1 || reorderingRouteId === route.id}
                             onClick={() => handleReorder(route.id, order.id, 'down')}
                             type="button"

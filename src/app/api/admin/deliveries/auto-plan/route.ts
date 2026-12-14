@@ -125,13 +125,17 @@ export async function POST(request: Request) {
         user,
       })
 
-      await payload.update({
-        collection: 'orders',
-        where: { id: { in: assignment.orderIds } },
-        data: { deliveryRoute: newRoute.id },
-        overrideAccess: false,
-        user,
-      })
+      // One update per stop (not a bulk update) so each keeps its position in
+      // the sweep order instead of all landing on the same stopOrder.
+      for (let index = 0; index < assignment.orderIds.length; index += 1) {
+        await payload.update({
+          id: assignment.orderIds[index],
+          collection: 'orders',
+          data: { deliveryRoute: newRoute.id, stopOrder: index },
+          overrideAccess: false,
+          user,
+        })
+      }
 
       ordersAssigned += assignment.orderIds.length
     }

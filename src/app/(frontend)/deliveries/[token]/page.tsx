@@ -2,7 +2,8 @@ import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 
 import config from '@payload-config'
-import { DeliveryStopCard } from '@/components/DeliveryStopCard'
+import { DeliveryStopList } from '@/components/DeliveryStopList'
+import type { Stop } from '@/components/DeliveryStopList'
 import { aggregateProductCounts } from '@/utilities/deliveryLoad'
 import type { Order } from '@/payload-types'
 
@@ -62,6 +63,42 @@ export default async function DeliveryRoutePage({ params }: Args) {
   const driver = typeof route.driver === 'object' ? route.driver : null
   const mapPreference = driver?.mapPreference ?? 'apple'
 
+  const stops: Stop[] = orders.flatMap((order, index) => {
+    const customer = typeof order.customer === 'object' ? order.customer : null
+    if (!customer) return []
+
+    const itemsSummary = (order.items || [])
+      .map((item) => {
+        const productName =
+          typeof item.product === 'object' && item.product !== null
+            ? item.product.name
+            : item.rallyUpProductName || 'Product'
+        return `${productName} x${item.count}`
+      })
+      .join(', ')
+
+    return [
+      {
+        address: `${customer.address}${customer.address2 ? ` ${customer.address2}` : ''}, ${customer.city}, ${customer.state || ''} ${customer.zip}`,
+        customerName: customer.name,
+        deliveryInstructions: order.deliveryInstructions ?? null,
+        initialDelivered: Boolean(order.delivered),
+        itemsSummary,
+        mapUrl: buildMapUrl(
+          customer.address,
+          customer.address2 ?? null,
+          customer.city,
+          customer.state ?? null,
+          customer.zip,
+          mapPreference,
+        ),
+        orderId: order.id,
+        phone: customer.phoneNumber,
+        stopNumber: index + 1,
+      },
+    ]
+  })
+
   return (
     <main style={{ margin: '0 auto', maxWidth: 640, padding: '1.5rem' }}>
       <style>{`
@@ -70,6 +107,9 @@ export default async function DeliveryRoutePage({ params }: Args) {
         .delivery-stop__header { align-items: center; display: flex; justify-content: space-between; }
         .delivery-stop__checkbox { align-items: center; display: flex; gap: 0.35rem; }
         .delivery-stop__instructions { color: #6b7280; font-style: italic; }
+        .delivery-stop__save-error { color: #b91c1c; }
+        .delivery-stop__save-error button { background: none; border: none; color: #b91c1c; cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+        .delivery-stop-list__progress { color: #374151; font-weight: 600; }
       `}</style>
       <h1>{route.name}</h1>
       {driver && (
@@ -92,45 +132,9 @@ export default async function DeliveryRoutePage({ params }: Args) {
 
       <section>
         <h2>
-          Stops ({orders.length})
+          Stops ({stops.length})
         </h2>
-        {orders.map((order, index) => {
-          const customer = typeof order.customer === 'object' ? order.customer : null
-          if (!customer) return null
-
-          const itemsSummary = (order.items || [])
-            .map((item) => {
-              const productName =
-                typeof item.product === 'object' && item.product !== null
-                  ? item.product.name
-                  : item.rallyUpProductName || 'Product'
-              return `${productName} x${item.count}`
-            })
-            .join(', ')
-
-          return (
-            <DeliveryStopCard
-              address={`${customer.address}${customer.address2 ? ` ${customer.address2}` : ''}, ${customer.city}, ${customer.state || ''} ${customer.zip}`}
-              customerName={customer.name}
-              deliveryInstructions={order.deliveryInstructions ?? null}
-              initialDelivered={Boolean(order.delivered)}
-              itemsSummary={itemsSummary}
-              key={order.id}
-              mapUrl={buildMapUrl(
-                customer.address,
-                customer.address2 ?? null,
-                customer.city,
-                customer.state ?? null,
-                customer.zip,
-                mapPreference,
-              )}
-              orderId={order.id}
-              phone={customer.phoneNumber}
-              stopNumber={index + 1}
-              token={token}
-            />
-          )
-        })}
+        <DeliveryStopList stops={stops} token={token} />
       </section>
     </main>
   )

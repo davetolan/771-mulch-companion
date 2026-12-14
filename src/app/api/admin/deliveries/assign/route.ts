@@ -28,15 +28,47 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'orderIds is required' }, { status: 400 })
     }
 
-    const result = await payload.update({
+    const deliveryRouteId = body.deliveryRouteId ?? null
+
+    if (deliveryRouteId == null) {
+      const result = await payload.update({
+        collection: 'orders',
+        where: { id: { in: orderIds } },
+        data: { deliveryRoute: null },
+        overrideAccess: false,
+        user,
+      })
+
+      return NextResponse.json({ updated: result.docs.length })
+    }
+
+    // Append after whatever's already on this route instead of bulk-setting
+    // deliveryRoute alone, which would leave every newly assigned order tied
+    // at stopOrder's default of 0.
+    const existingStops = await payload.find({
       collection: 'orders',
-      where: { id: { in: orderIds } },
-      data: { deliveryRoute: body.deliveryRouteId ?? null },
-      overrideAccess: false,
-      user,
+      depth: 0,
+      limit: 0,
+      where: { deliveryRoute: { equals: deliveryRouteId } },
     })
 
-    return NextResponse.json({ updated: result.docs.length })
+    let nextStopOrder = existingStops.docs.reduce(
+      (max, order) => Math.max(max, order.stopOrder ?? 0),
+      -1,
+    ) + 1
+
+    for (const orderId of orderIds) {
+      await payload.update({
+        id: orderId,
+        collection: 'orders',
+        data: { deliveryRoute: deliveryRouteId, stopOrder: nextStopOrder },
+        overrideAccess: false,
+        user,
+      })
+      nextStopOrder += 1
+    }
+
+    return NextResponse.json({ updated: orderIds.length })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to assign orders'
     payload.logger.error({ err: error, message })

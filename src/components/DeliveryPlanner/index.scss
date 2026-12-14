@@ -31,6 +31,34 @@
     padding: base(0.5);
   }
 
+  &__action-message {
+    background: var(--theme-success-100);
+    border-radius: 4px;
+    color: var(--theme-success-800);
+    margin-bottom: base(1);
+    padding: base(0.5);
+  }
+
+  &__unassigned-controls {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: base(0.5);
+    margin-bottom: base(0.4);
+
+    input[type='text'] {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    label {
+      align-items: center;
+      display: flex;
+      gap: base(0.2);
+      white-space: nowrap;
+    }
+  }
+
   &__body {
     display: grid;
     gap: base(1.5);
@@ -108,11 +136,18 @@
 
   &__status {
     background: var(--theme-elevation-100);
+    border: 1px solid var(--theme-elevation-150);
     border-radius: 4px;
+    cursor: pointer;
     font-size: 0.8em;
     margin-left: auto;
     padding: 2px 6px;
     text-transform: uppercase;
+  }
+
+  &__over-badge {
+    color: var(--theme-error-600);
+    font-weight: 600;
   }
 
   &__capacity-bar {

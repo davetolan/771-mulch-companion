@@ -6,7 +6,8 @@ export function DeliveryStopCard({
   token,
   orderId,
   stopNumber,
-  initialDelivered,
+  delivered,
+  onDeliveredChange,
   customerName,
   address,
   phone,
@@ -17,7 +18,8 @@ export function DeliveryStopCard({
   token: string
   orderId: number
   stopNumber: number
-  initialDelivered: boolean
+  delivered: boolean
+  onDeliveredChange: (delivered: boolean) => void
   customerName: string
   address: string
   phone: string
@@ -25,13 +27,14 @@ export function DeliveryStopCard({
   itemsSummary: string
   mapUrl: string
 }) {
-  const [delivered, setDelivered] = useState(initialDelivered)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
 
   const handleToggle = async () => {
     const next = !delivered
-    setDelivered(next)
+    onDeliveredChange(next)
     setSaving(true)
+    setSaveError(false)
 
     try {
       const response = await fetch(`/api/deliveries/${token}/orders/${orderId}`, {
@@ -41,11 +44,14 @@ export function DeliveryStopCard({
       })
 
       if (!response.ok) {
-        // Revert on failure so the UI reflects what's actually saved
-        setDelivered(!next)
+        // Revert on failure so the UI reflects what's actually saved, and
+        // say so — a silent revert leaves the driver unsure if it saved
+        onDeliveredChange(!next)
+        setSaveError(true)
       }
     } catch {
-      setDelivered(!next)
+      onDeliveredChange(!next)
+      setSaveError(true)
     } finally {
       setSaving(false)
     }
@@ -62,10 +68,21 @@ export function DeliveryStopCard({
           Delivered
         </label>
       </div>
+      {saveError && (
+        <p className="delivery-stop__save-error">
+          Couldn&apos;t save — check your connection and{' '}
+          <button onClick={handleToggle} type="button">
+            try again
+          </button>
+          .
+        </p>
+      )}
       <a href={mapUrl} rel="noopener noreferrer" target="_blank">
         {address}
       </a>
-      <p>{phone}</p>
+      <p>
+        <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>
+      </p>
       <p>{itemsSummary}</p>
       {deliveryInstructions && <p className="delivery-stop__instructions">{deliveryInstructions}</p>}
     </div>
