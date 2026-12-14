@@ -19,6 +19,11 @@ export type MapOrder = {
   selected: boolean
   delivered: boolean
   itemsSummary: string
+  routeId: number | null
+  // This order's position in its route's stop order (1-based), or null if
+  // it isn't on a route yet — shown on the pin and used to draw the route's
+  // path, so it's visible on the map which stop comes before/after which.
+  stopNumber: number | null
 }
 
 const DELIVERED_COLOR = '#9ca3af'
@@ -94,8 +99,9 @@ function DrawControl({
   return null
 }
 
-function makeIcon(color: string, selected: boolean, delivered: boolean) {
-  const size = selected ? 22 : 16
+function makeIcon(color: string, selected: boolean, delivered: boolean, stopNumber: number | null) {
+  const hasLabel = stopNumber != null
+  const size = selected ? (hasLabel ? 26 : 22) : hasLabel ? 20 : 16
 
   if (delivered) {
     return L.divIcon({
@@ -103,6 +109,17 @@ function makeIcon(color: string, selected: boolean, delivered: boolean) {
       html: `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:${DELIVERED_COLOR};border:2px solid ${
         selected ? '#111827' : '#ffffff'
       };box-shadow:0 0 0 1px rgba(0,0,0,0.25);color:#ffffff;font-size:${Math.round(size * 0.65)}px;line-height:1;">✓</span>`,
+      iconAnchor: [size / 2, size / 2],
+      iconSize: [size, size],
+    })
+  }
+
+  if (hasLabel) {
+    return L.divIcon({
+      className: '',
+      html: `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid ${
+        selected ? '#111827' : '#ffffff'
+      };box-shadow:0 0 0 1px rgba(0,0,0,0.25);color:#ffffff;font-size:${Math.round(size * 0.55)}px;line-height:1;font-weight:600;">${stopNumber}</span>`,
       iconAnchor: [size / 2, size / 2],
       iconSize: [size, size],
     })
@@ -133,6 +150,28 @@ export default function DeliveryMap({
   const [areaSummary, setAreaSummary] = useState<{ count: number; units: number } | null>(null)
 
   const points = useMemo<LatLngTuple[]>(() => orders.map((order) => [order.lat, order.lng]), [orders])
+
+  // One path per route, connecting its stops in order, so a bad ordering
+  // (a zigzag instead of a sensible loop) is visible at a glance.
+  const routePaths = useMemo(() => {
+    const byRoute = new Map<number, { color: string; stops: Array<{ position: LatLngTuple; stopNumber: number }> }>()
+
+    for (const order of orders) {
+      if (order.routeId == null || order.stopNumber == null) continue
+
+      const entry = byRoute.get(order.routeId) ?? { color: order.color, stops: [] }
+      entry.stops.push({ position: [order.lat, order.lng], stopNumber: order.stopNumber })
+      byRoute.set(order.routeId, entry)
+    }
+
+    return Array.from(byRoute.entries()).map(([routeId, entry]) => ({
+      routeId,
+      color: entry.color,
+      positions: entry.stops
+        .sort((a, b) => a.stopNumber - b.stopNumber)
+        .map((stop) => stop.position),
+    }))
+  }, [orders])
 
   const startDrawing = () => {
     setDrawing(true)
@@ -194,15 +233,26 @@ export default function DeliveryMap({
           />
         )}
 
+        {routePaths.map((path) => (
+          <Polyline
+            key={path.routeId}
+            pathOptions={{ color: path.color, opacity: 0.6, weight: 3 }}
+            positions={path.positions}
+          />
+        ))}
+
         {orders.map((order) => (
           <Marker
             eventHandlers={{ click: () => onToggleOrder(order.id) }}
-            icon={makeIcon(order.color, order.selected, order.delivered)}
+            icon={makeIcon(order.color, order.selected, order.delivered, order.stopNumber)}
             key={order.id}
             position={[order.lat, order.lng]}
           >
             <Popup>
-              <strong>{order.customerName}</strong>
+              <strong>
+                {order.stopNumber != null && `Stop ${order.stopNumber} · `}
+                {order.customerName}
+              </strong>
               {order.delivered && ' ✓ Delivered'}
               <br />
               {order.address}, {order.city} {order.zip}

@@ -230,6 +230,16 @@ const DeliveryPlanner: React.FC = () => {
     return map
   }, [board.orders])
 
+  // Position of each order within its route's stop order, so the map can
+  // show "which stop is this" instead of just an unordered colored dot.
+  const stopNumberByOrderId = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const list of ordersByRoute.values()) {
+      list.forEach((order, index) => map.set(order.id, index + 1))
+    }
+    return map
+  }, [ordersByRoute])
+
   const mapOrders: MapOrder[] = useMemo(
     () =>
       board.orders
@@ -252,12 +262,14 @@ const DeliveryPlanner: React.FC = () => {
             order.deliveryRoute != null
               ? routeColorById.get(order.deliveryRoute) || UNASSIGNED_COLOR
               : UNASSIGNED_COLOR,
+          routeId: order.deliveryRoute ?? null,
+          stopNumber: stopNumberByOrderId.get(order.id) ?? null,
           units: order.totalProductCount,
           selected: selectedOrderIds.has(order.id),
           delivered: order.delivered,
           itemsSummary: itemsSummary(order.items),
         })),
-    [board.orders, routeColorById, selectedOrderIds, hideDelivered],
+    [board.orders, routeColorById, selectedOrderIds, hideDelivered, stopNumberByOrderId],
   )
 
   const handleAreaSelect = (orderIds: number[]) => {
