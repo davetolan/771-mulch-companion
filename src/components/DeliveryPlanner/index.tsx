@@ -327,21 +327,14 @@ const DeliveryPlanner: React.FC = () => {
     }
   }
 
-  const handleReorder = async (routeId: number, orderId: number, direction: 'up' | 'down') => {
-    const routeOrders = ordersByRoute.get(routeId) || []
-    const index = routeOrders.findIndex((order) => order.id === orderId)
-    const swapWith = direction === 'up' ? index - 1 : index + 1
-
-    if (index === -1 || swapWith < 0 || swapWith >= routeOrders.length || !campaignId) return
-
-    const reordered = [...routeOrders]
-    ;[reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]]
+  const submitReorder = async (routeId: number, orderedOrderIds: number[]) => {
+    if (!campaignId) return
 
     setReorderingRouteId(routeId)
 
     try {
       const response = await fetch('/api/admin/deliveries/reorder', {
-        body: JSON.stringify({ orderedOrderIds: reordered.map((order) => order.id) }),
+        body: JSON.stringify({ orderedOrderIds }),
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
@@ -359,6 +352,44 @@ const DeliveryPlanner: React.FC = () => {
     } finally {
       setReorderingRouteId(null)
     }
+  }
+
+  const handleReorder = (routeId: number, orderId: number, direction: 'up' | 'down') => {
+    const routeOrders = ordersByRoute.get(routeId) || []
+    const index = routeOrders.findIndex((order) => order.id === orderId)
+    const swapWith = direction === 'up' ? index - 1 : index + 1
+
+    if (index === -1 || swapWith < 0 || swapWith >= routeOrders.length) return
+
+    const reordered = [...routeOrders]
+    ;[reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]]
+
+    submitReorder(
+      routeId,
+      reordered.map((order) => order.id),
+    )
+  }
+
+  // Lets a stop jump straight to a typed position instead of nudging one
+  // spot at a time — handy for moving a stop several places in one go.
+  const handleMoveToPosition = (routeId: number, orderId: number, targetPosition: number) => {
+    const routeOrders = ordersByRoute.get(routeId) || []
+    const fromIndex = routeOrders.findIndex((order) => order.id === orderId)
+
+    if (fromIndex === -1 || Number.isNaN(targetPosition)) return
+
+    const toIndex = Math.min(Math.max(Math.trunc(targetPosition) - 1, 0), routeOrders.length - 1)
+
+    if (toIndex === fromIndex) return
+
+    const reordered = [...routeOrders]
+    const [moved] = reordered.splice(fromIndex, 1)
+    reordered.splice(toIndex, 0, moved)
+
+    submitReorder(
+      routeId,
+      reordered.map((order) => order.id),
+    )
   }
 
   const handleCreateRoute = async () => {
@@ -760,7 +791,24 @@ const DeliveryPlanner: React.FC = () => {
                   <ul className={`${baseClass}__order-list`}>
                     {routeOrders.map((order, index) => (
                       <li key={order.id}>
-                        <span className={`${baseClass}__stop-number`}>{index + 1}</span>{' '}
+                        <input
+                          aria-label={`Position of ${order.customer?.name || 'this stop'} (1 to ${routeOrders.length})`}
+                          className={`${baseClass}__stop-number`}
+                          defaultValue={index + 1}
+                          disabled={reorderingRouteId === route.id}
+                          key={`${order.id}-${index}`}
+                          max={routeOrders.length}
+                          min={1}
+                          onBlur={(event) =>
+                            handleMoveToPosition(route.id, order.id, Number(event.target.value))
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.currentTarget.blur()
+                            }
+                          }}
+                          type="number"
+                        />{' '}
                         <strong>{order.customer?.name || 'Unknown customer'}</strong>{' '}
                         {order.customer
                           ? `${order.customer.address}, ${order.customer.city} ${order.customer.zip}`
