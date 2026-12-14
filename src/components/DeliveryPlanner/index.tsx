@@ -359,7 +359,7 @@ const DeliveryPlanner: React.FC = () => {
         body: JSON.stringify({
           name: newRouteName.trim(),
           campaign: campaignId,
-          driver: newRouteDriverId || undefined,
+          driver: newRouteDriverId ? Number(newRouteDriverId) : undefined,
         }),
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
