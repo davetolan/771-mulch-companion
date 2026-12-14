@@ -581,7 +581,12 @@ const DeliveryPlanner: React.FC = () => {
 
       <div className={`${baseClass}__body`}>
         <div className={`${baseClass}__map-column`}>
-          <DeliveryMap onAreaSelect={handleAreaSelect} onToggleOrder={toggleOrder} orders={mapOrders} />
+          <DeliveryMap
+            fitKey={campaignId}
+            onAreaSelect={handleAreaSelect}
+            onToggleOrder={toggleOrder}
+            orders={mapOrders}
+          />
 
           <h2>
             Unassigned orders ({filteredUnassignedOrders.length}

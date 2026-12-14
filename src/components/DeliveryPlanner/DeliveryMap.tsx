@@ -3,7 +3,7 @@
 import 'leaflet/dist/leaflet.css'
 
 import L from 'leaflet'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 
 export type MapOrder = {
@@ -32,17 +32,21 @@ type LatLngTuple = [number, number]
 
 const CONTINENTAL_US_CENTER: LatLngTuple = [39.8283, -98.5795]
 
-function FitBounds({ points }: { points: LatLngTuple[] }) {
+const UNFIT = Symbol('unfit')
+
+function FitBounds({ points, fitKey }: { points: LatLngTuple[]; fitKey: number | string | null }) {
   const map = useMap()
-  // Selecting a pin creates a new `points` array with the same coordinates
-  // (just re-rendered), which would otherwise re-run this effect and reset
-  // the user's zoom/pan on every click. Depend on the actual coordinates
-  // instead of the array's identity so this only re-fits when the pins
-  // themselves change.
-  const signature = points.map((point) => point.join(',')).join(';')
+  // Fit once per campaign (or whatever fitKey identifies), the first time its
+  // points become available, then leave the user's zoom/pan alone — without
+  // this, every board reload (toggling delivered, reassigning, reordering)
+  // would reset the view even though the campaign hasn't changed.
+  const lastFitKeyRef = useRef<number | string | null | typeof UNFIT>(UNFIT)
 
   useEffect(() => {
     if (points.length === 0) return
+    if (lastFitKeyRef.current === fitKey) return
+
+    lastFitKeyRef.current = fitKey
 
     if (points.length === 1) {
       map.setView(points[0], 13)
@@ -50,8 +54,7 @@ function FitBounds({ points }: { points: LatLngTuple[] }) {
     }
 
     map.fitBounds(points, { padding: [32, 32] })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, signature])
+  }, [map, fitKey, points])
 
   return null
 }
@@ -139,10 +142,14 @@ export default function DeliveryMap({
   orders,
   onToggleOrder,
   onAreaSelect,
+  fitKey,
 }: {
   orders: MapOrder[]
   onToggleOrder: (orderId: number) => void
   onAreaSelect: (orderIds: number[]) => void
+  // Identifies the dataset currently shown (e.g. the selected campaign) —
+  // the map fits to its points once, then ignores further data updates.
+  fitKey: number | string | null
 }) {
   const [drawing, setDrawing] = useState(false)
   const [drawPoints, setDrawPoints] = useState<LatLngTuple[]>([])
@@ -220,7 +227,7 @@ export default function DeliveryMap({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <FitBounds points={points} />
+        <FitBounds fitKey={fitKey} points={points} />
         <DrawControl active={drawing} onAddPoint={(point) => setDrawPoints((prev) => [...prev, point])} />
 
         {drawPoints.length > 0 && (
