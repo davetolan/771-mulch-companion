@@ -195,6 +195,17 @@
     font-weight: 600;
   }
 
+  &__pending-reorder {
+    align-items: center;
+    background: var(--theme-warning-100);
+    border-radius: 4px;
+    color: var(--theme-warning-800);
+    display: flex;
+    gap: base(0.4);
+    margin: base(0.5) 0;
+    padding: base(0.4) base(0.5);
+  }
+
   &__capacity-bar {
     background: var(--theme-elevation-150);
     border-radius: 4px;

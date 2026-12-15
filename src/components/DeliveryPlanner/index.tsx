@@ -112,6 +112,12 @@ const DeliveryPlanner: React.FC = () => {
   const [assigningRouteId, setAssigningRouteId] = useState<number | null>(null)
   const [reorderingRouteId, setReorderingRouteId] = useState<number | null>(null)
 
+  // Reordering edits a route's stop order locally — up/down and typed
+  // positions only touch this draft — until "Save order" sends the whole
+  // batch at once, instead of committing each move to the server as it
+  // happens.
+  const [draftOrderIds, setDraftOrderIds] = useState<Record<number, number[]>>({})
+
   const [newRouteName, setNewRouteName] = useState('')
   const [newRouteDriverId, setNewRouteDriverId] = useState('')
   const [creatingRoute, setCreatingRoute] = useState(false)
@@ -313,11 +319,53 @@ const DeliveryPlanner: React.FC = () => {
     return map
   }, [board.orders])
 
+  const orderById = useMemo(() => {
+    const map = new Map<number, BoardOrder>()
+    for (const order of board.orders) {
+      map.set(order.id, order)
+    }
+    return map
+  }, [board.orders])
+
+  // The order shown while editing: the pending draft reorder for a route
+  // if there is one, reconciled against the server's current stops (so a
+  // stop that got assigned/unassigned/archived mid-edit doesn't vanish or
+  // get stuck), otherwise just the server's order.
+  const displayOrdersByRoute = useMemo(() => {
+    const map = new Map<number, BoardOrder[]>()
+
+    for (const [routeId, orders] of ordersByRoute.entries()) {
+      const draft = draftOrderIds[routeId]
+
+      if (!draft) {
+        map.set(routeId, orders)
+        continue
+      }
+
+      const serverIds = orders.map((order) => order.id)
+      const serverIdSet = new Set(serverIds)
+      const reconciled = draft.filter((id) => serverIdSet.has(id))
+
+      for (const id of serverIds) {
+        if (!reconciled.includes(id)) reconciled.push(id)
+      }
+
+      map.set(
+        routeId,
+        reconciled
+          .map((id) => orderById.get(id))
+          .filter((order): order is BoardOrder => Boolean(order)),
+      )
+    }
+
+    return map
+  }, [ordersByRoute, draftOrderIds, orderById])
+
   // Position of each order within its route's stop order, so the map can
   // show "which stop is this" instead of just an unordered colored dot.
   const stopNumberByOrderId = useMemo(() => {
     const map = new Map<number, number>()
-    for (const list of ordersByRoute.values()) {
+    for (const list of displayOrdersByRoute.values()) {
       list.forEach((order, index) => map.set(order.id, index + 1))
     }
     return map
@@ -432,10 +480,14 @@ const DeliveryPlanner: React.FC = () => {
     }
   }
 
-  const submitReorder = async (routeId: number, orderedOrderIds: number[]) => {
-    if (!campaignId) return
+  // Sends a route's whole stop order in one request. Returns whether it
+  // succeeded, so a caller holding a pending draft only clears it once the
+  // server has actually confirmed the save.
+  const submitReorder = async (routeId: number, orderedOrderIds: number[]): Promise<boolean> => {
+    if (!campaignId) return false
 
     setReorderingRouteId(routeId)
+    setBoardError(null)
 
     try {
       const response = await fetch('/api/admin/deliveries/reorder', {
@@ -452,49 +504,70 @@ const DeliveryPlanner: React.FC = () => {
       }
 
       await loadBoard(campaignId)
+      return true
     } catch (error) {
       setBoardError(error instanceof Error ? error.message : 'Unable to reorder stops')
+      return false
     } finally {
       setReorderingRouteId(null)
     }
   }
 
+  // Up/down and typed positions only edit this route's pending draft — see
+  // draftOrderIds — nothing reaches the server until "Save order".
   const handleReorder = (routeId: number, orderId: number, direction: 'up' | 'down') => {
-    const routeOrders = ordersByRoute.get(routeId) || []
-    const index = routeOrders.findIndex((order) => order.id === orderId)
+    const currentIds = (displayOrdersByRoute.get(routeId) || []).map((order) => order.id)
+    const index = currentIds.indexOf(orderId)
     const swapWith = direction === 'up' ? index - 1 : index + 1
 
-    if (index === -1 || swapWith < 0 || swapWith >= routeOrders.length) return
+    if (index === -1 || swapWith < 0 || swapWith >= currentIds.length) return
 
-    const reordered = [...routeOrders]
-    ;[reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]]
+    const next = [...currentIds]
+    ;[next[index], next[swapWith]] = [next[swapWith], next[index]]
 
-    submitReorder(
-      routeId,
-      reordered.map((order) => order.id),
-    )
+    setDraftOrderIds((previous) => ({ ...previous, [routeId]: next }))
   }
 
   // Lets a stop jump straight to a typed position instead of nudging one
   // spot at a time — handy for moving a stop several places in one go.
+  // Also draft-only; see handleReorder.
   const handleMoveToPosition = (routeId: number, orderId: number, targetPosition: number) => {
-    const routeOrders = ordersByRoute.get(routeId) || []
-    const fromIndex = routeOrders.findIndex((order) => order.id === orderId)
+    const currentIds = (displayOrdersByRoute.get(routeId) || []).map((order) => order.id)
+    const fromIndex = currentIds.indexOf(orderId)
 
     if (fromIndex === -1 || Number.isNaN(targetPosition)) return
 
-    const toIndex = Math.min(Math.max(Math.trunc(targetPosition) - 1, 0), routeOrders.length - 1)
+    const toIndex = Math.min(Math.max(Math.trunc(targetPosition) - 1, 0), currentIds.length - 1)
 
     if (toIndex === fromIndex) return
 
-    const reordered = [...routeOrders]
-    const [moved] = reordered.splice(fromIndex, 1)
-    reordered.splice(toIndex, 0, moved)
+    const next = [...currentIds]
+    const [moved] = next.splice(fromIndex, 1)
+    next.splice(toIndex, 0, moved)
 
-    submitReorder(
-      routeId,
-      reordered.map((order) => order.id),
-    )
+    setDraftOrderIds((previous) => ({ ...previous, [routeId]: next }))
+  }
+
+  const handleSaveOrder = async (routeId: number) => {
+    const orderedOrderIds = draftOrderIds[routeId]
+    if (!orderedOrderIds) return
+
+    const succeeded = await submitReorder(routeId, orderedOrderIds)
+    if (!succeeded) return
+
+    setDraftOrderIds((previous) => {
+      const next = { ...previous }
+      delete next[routeId]
+      return next
+    })
+  }
+
+  const handleDiscardOrder = (routeId: number) => {
+    setDraftOrderIds((previous) => {
+      const next = { ...previous }
+      delete next[routeId]
+      return next
+    })
   }
 
   const handleCreateRoute = async () => {
@@ -966,6 +1039,8 @@ const DeliveryPlanner: React.FC = () => {
 
           {board.routes.map((route) => {
             const routeOrders = ordersByRoute.get(route.id) || []
+            const displayOrders = displayOrdersByRoute.get(route.id) || []
+            const hasPendingReorder = draftOrderIds[route.id] != null
             const totalUnits = routeOrders.reduce((sum, order) => sum + order.totalProductCount, 0)
             const deliveredCount = routeOrders.filter((order) => order.delivered).length
             const capacity = route.driver?.capacity ?? null
@@ -1051,17 +1126,37 @@ const DeliveryPlanner: React.FC = () => {
                   </button>
                 </div>
 
-                {routeOrders.length > 0 && (
+                {hasPendingReorder && (
+                  <div className={`${baseClass}__pending-reorder`}>
+                    Order changed, not saved yet.
+                    <button
+                      disabled={reorderingRouteId === route.id}
+                      onClick={() => handleSaveOrder(route.id)}
+                      type="button"
+                    >
+                      {reorderingRouteId === route.id ? 'Saving…' : 'Save order'}
+                    </button>
+                    <button
+                      disabled={reorderingRouteId === route.id}
+                      onClick={() => handleDiscardOrder(route.id)}
+                      type="button"
+                    >
+                      Discard
+                    </button>
+                  </div>
+                )}
+
+                {displayOrders.length > 0 && (
                   <ul className={`${baseClass}__order-list`}>
-                    {routeOrders.map((order, index) => (
+                    {displayOrders.map((order, index) => (
                       <li key={order.id}>
                         <input
-                          aria-label={`Position of ${order.customer?.name || 'this stop'} (1 to ${routeOrders.length})`}
+                          aria-label={`Position of ${order.customer?.name || 'this stop'} (1 to ${displayOrders.length})`}
                           className={`${baseClass}__stop-number`}
                           defaultValue={index + 1}
                           disabled={reorderingRouteId === route.id}
                           key={`${order.id}-${index}`}
-                          max={routeOrders.length}
+                          max={displayOrders.length}
                           min={1}
                           onBlur={(event) =>
                             handleMoveToPosition(route.id, order.id, Number(event.target.value))
@@ -1093,7 +1188,7 @@ const DeliveryPlanner: React.FC = () => {
                           </button>
                           <button
                             aria-label={`Move ${order.customer?.name || 'this stop'} down`}
-                            disabled={index === routeOrders.length - 1 || reorderingRouteId === route.id}
+                            disabled={index === displayOrders.length - 1 || reorderingRouteId === route.id}
                             onClick={() => handleReorder(route.id, order.id, 'down')}
                             type="button"
                           >
