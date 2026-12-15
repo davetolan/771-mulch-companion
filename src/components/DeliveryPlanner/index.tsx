@@ -367,6 +367,18 @@ const DeliveryPlanner: React.FC = () => {
     setSelectedOrderIds(new Set(orderIds))
   }
 
+  // So the selection bar can show how many bags are selected, not just how
+  // many orders — that's the number that actually matters for fitting a
+  // selection onto a route within its capacity.
+  const selectedBagCount = useMemo(
+    () =>
+      board.orders.reduce(
+        (sum, order) => (selectedOrderIds.has(order.id) ? sum + order.totalProductCount : sum),
+        0,
+      ),
+    [board.orders, selectedOrderIds],
+  )
+
   const toggleOrder = (orderId: number) => {
     setSelectedOrderIds((previous) => {
       const next = new Set(previous)
@@ -896,7 +908,8 @@ const DeliveryPlanner: React.FC = () => {
 
           {selectedOrderIds.size > 0 && (
             <div className={`${baseClass}__selection-bar`}>
-              {selectedOrderIds.size} order{selectedOrderIds.size === 1 ? '' : 's'} selected
+              {selectedOrderIds.size} order{selectedOrderIds.size === 1 ? '' : 's'} selected —{' '}
+              {selectedBagCount} bag{selectedBagCount === 1 ? '' : 's'}
               <button onClick={() => handleAssign(null)} type="button">
                 Unassign
               </button>
@@ -969,7 +982,7 @@ const DeliveryPlanner: React.FC = () => {
                   >
                     {assigningRouteId === route.id
                       ? 'Assigning…'
-                      : `Assign selected here (${selectedOrderIds.size})`}
+                      : `Assign selected here (${selectedOrderIds.size} orders, ${selectedBagCount} bags)`}
                   </button>
                   <button onClick={() => handleCopyLink(route)} type="button">
                     {copiedRouteId === route.id
