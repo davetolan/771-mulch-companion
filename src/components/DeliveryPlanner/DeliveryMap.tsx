@@ -116,8 +116,19 @@ function DrawControl({
   return null
 }
 
-function makeIcon(color: string, selected: boolean, delivered: boolean, stopNumber: number | null) {
-  const hasLabel = stopNumber != null
+function makeIcon(
+  color: string,
+  selected: boolean,
+  delivered: boolean,
+  stopNumber: number | null,
+  units: number,
+) {
+  // A stop already on a route shows its position in that route; one that
+  // isn't yet shows its bag count instead, so it's visible while deciding
+  // how to build a route (e.g. with the draw-area tool) without having to
+  // open each pin's popup.
+  const label = stopNumber != null ? String(stopNumber) : units > 0 ? String(units) : null
+  const hasLabel = label != null
   const size = selected ? (hasLabel ? 26 : 22) : hasLabel ? 20 : 16
 
   if (delivered) {
@@ -136,7 +147,7 @@ function makeIcon(color: string, selected: boolean, delivered: boolean, stopNumb
       className: '',
       html: `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid ${
         selected ? '#111827' : '#ffffff'
-      };box-shadow:0 0 0 1px rgba(0,0,0,0.25);color:#ffffff;font-size:${Math.round(size * 0.55)}px;line-height:1;font-weight:600;">${stopNumber}</span>`,
+      };box-shadow:0 0 0 1px rgba(0,0,0,0.25);color:#ffffff;font-size:${Math.round(size * 0.55)}px;line-height:1;font-weight:600;">${label}</span>`,
       iconAnchor: [size / 2, size / 2],
       iconSize: [size, size],
     })
@@ -298,7 +309,7 @@ export default function DeliveryMap({
         {orders.filter((order) => isValidLatLng(order.lat, order.lng)).map((order) => (
           <Marker
             eventHandlers={{ click: () => onToggleOrder(order.id) }}
-            icon={makeIcon(order.color, order.selected, order.delivered, order.stopNumber)}
+            icon={makeIcon(order.color, order.selected, order.delivered, order.stopNumber, order.units)}
             key={order.id}
             position={[order.lat, order.lng]}
           >
