@@ -41,6 +41,13 @@ const CONTINENTAL_US_CENTER: LatLngTuple = [39.8283, -98.5795]
 
 const UNFIT = Symbol('unfit')
 
+// Guards against a bad lat/lng (out of range, or non-finite) ever reaching
+// Leaflet's bounds math — fitBounds/setView can spin effectively forever
+// trying to fit a degenerate bounding box, freezing the tab.
+function isValidLatLng(lat: number, lng: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+}
+
 function FitBounds({ points, fitKey }: { points: LatLngTuple[]; fitKey: number | string | null }) {
   const map = useMap()
   // Fit once per campaign (or whatever fitKey identifies), the first time its
@@ -178,10 +185,16 @@ export default function DeliveryMap({
   const [closedShape, setClosedShape] = useState<LatLngTuple[] | null>(null)
   const [areaSummary, setAreaSummary] = useState<{ count: number; units: number } | null>(null)
 
+  // A base point outside the valid coordinate range (e.g. a mistyped
+  // latitude/longitude) must never reach Leaflet — see isValidLatLng.
+  const safeBasePoint = basePoint && isValidLatLng(basePoint.lat, basePoint.lng) ? basePoint : null
+
   const points = useMemo<LatLngTuple[]>(() => {
-    const orderPoints = orders.map<LatLngTuple>((order) => [order.lat, order.lng])
-    return basePoint ? [...orderPoints, [basePoint.lat, basePoint.lng]] : orderPoints
-  }, [orders, basePoint])
+    const orderPoints = orders
+      .filter((order) => isValidLatLng(order.lat, order.lng))
+      .map<LatLngTuple>((order) => [order.lat, order.lng])
+    return safeBasePoint ? [...orderPoints, [safeBasePoint.lat, safeBasePoint.lng]] : orderPoints
+  }, [orders, safeBasePoint])
 
   // One path per route, connecting its stops in order, so a bad ordering
   // (a zigzag instead of a sensible loop) is visible at a glance.
@@ -190,6 +203,7 @@ export default function DeliveryMap({
 
     for (const order of orders) {
       if (order.routeId == null || order.stopNumber == null) continue
+      if (!isValidLatLng(order.lat, order.lng)) continue
 
       const entry = byRoute.get(order.routeId) ?? { color: order.color, stops: [] }
       entry.stops.push({ position: [order.lat, order.lng], stopNumber: order.stopNumber })
@@ -273,15 +287,15 @@ export default function DeliveryMap({
           />
         ))}
 
-        {basePoint && (
-          <Marker icon={makeBaseIcon()} position={[basePoint.lat, basePoint.lng]} zIndexOffset={1000}>
+        {safeBasePoint && (
+          <Marker icon={makeBaseIcon()} position={[safeBasePoint.lat, safeBasePoint.lng]} zIndexOffset={1000}>
             <Popup>
-              <strong>{basePoint.label}</strong>
+              <strong>{safeBasePoint.label}</strong>
             </Popup>
           </Marker>
         )}
 
-        {orders.map((order) => (
+        {orders.filter((order) => isValidLatLng(order.lat, order.lng)).map((order) => (
           <Marker
             eventHandlers={{ click: () => onToggleOrder(order.id) }}
             icon={makeIcon(order.color, order.selected, order.delivered, order.stopNumber)}

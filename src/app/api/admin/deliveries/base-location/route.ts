@@ -61,9 +61,18 @@ export async function POST(request: Request) {
     // pasting in coordinates looked up elsewhere instead of geocoding here.
     const hasManualCoordinates =
       typeof body.latitude === 'number' &&
-      !Number.isNaN(body.latitude) &&
+      Number.isFinite(body.latitude) &&
       typeof body.longitude === 'number' &&
-      !Number.isNaN(body.longitude)
+      Number.isFinite(body.longitude)
+
+    if (hasManualCoordinates && (Math.abs(body.latitude as number) > 90 || Math.abs(body.longitude as number) > 180)) {
+      return NextResponse.json(
+        {
+          message: 'Latitude must be between -90 and 90, and longitude between -180 and 180',
+        },
+        { status: 400 },
+      )
+    }
 
     const coordinates = hasManualCoordinates
       ? { lat: body.latitude as number, lng: body.longitude as number }
