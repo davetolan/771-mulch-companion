@@ -126,6 +126,7 @@ const DeliveryPlanner: React.FC = () => {
   const [copyLinkErrorRouteId, setCopyLinkErrorRouteId] = useState<number | null>(null)
   const [hideDelivered, setHideDelivered] = useState(false)
   const [updatingStatusRouteId, setUpdatingStatusRouteId] = useState<number | null>(null)
+  const [archivingRouteId, setArchivingRouteId] = useState<number | null>(null)
   const [unassignedSearch, setUnassignedSearch] = useState('')
   const [actionMessage, setActionMessage] = useState<string | null>(null)
 
@@ -601,6 +602,38 @@ const DeliveryPlanner: React.FC = () => {
     }
   }
 
+  const handleArchiveDelivered = async (routeId: number) => {
+    if (!campaignId) return
+
+    setArchivingRouteId(routeId)
+    setBoardError(null)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/archive', {
+        body: JSON.stringify({ routeId }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as { archived?: number; message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to archive delivered orders')
+      }
+
+      setActionMessage(
+        `Archived ${payload.archived ?? 0} delivered order${payload.archived === 1 ? '' : 's'}.`,
+      )
+      setTimeout(() => setActionMessage(null), 4000)
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to archive delivered orders')
+    } finally {
+      setArchivingRouteId(null)
+    }
+  }
+
   const ungeocodedCount = board.orders.filter(
     (order) => order.customer && order.customer.geocodeStatus !== 'success',
   ).length
@@ -835,6 +868,7 @@ const DeliveryPlanner: React.FC = () => {
           {board.routes.map((route) => {
             const routeOrders = ordersByRoute.get(route.id) || []
             const totalUnits = routeOrders.reduce((sum, order) => sum + order.totalProductCount, 0)
+            const deliveredCount = routeOrders.filter((order) => order.delivered).length
             const capacity = route.driver?.capacity ?? null
             const percent = capacity ? Math.min(100, Math.round((totalUnits / capacity) * 100)) : null
             const overCapacity = capacity != null && totalUnits > capacity
@@ -905,6 +939,16 @@ const DeliveryPlanner: React.FC = () => {
                       : copyLinkErrorRouteId === route.id
                         ? "Couldn't copy — try again"
                         : 'Copy driver link'}
+                  </button>
+                  <button
+                    disabled={deliveredCount === 0 || archivingRouteId === route.id}
+                    onClick={() => handleArchiveDelivered(route.id)}
+                    title="Hides delivered stops from this route and the driver link, so it stays clean for the next run — they aren't deleted"
+                    type="button"
+                  >
+                    {archivingRouteId === route.id
+                      ? 'Archiving…'
+                      : `Archive delivered (${deliveredCount})`}
                   </button>
                 </div>
 

@@ -489,6 +489,10 @@ export interface Order {
   deliveryInstructions?: string | null;
   delivered?: boolean | null;
   /**
+   * Hides this delivered order from the planner and the driver link, so a reused route stays clean for the next run. The order itself (and its deliveryRoute) is kept, not deleted.
+   */
+  archived?: boolean | null;
+  /**
    * Delivery route this order has been assigned to
    */
   deliveryRoute?: (number | null) | DeliveryRoute;
@@ -1602,6 +1606,7 @@ export interface OrdersSelect<T extends boolean = true> {
   afterFees?: T;
   deliveryInstructions?: T;
   delivered?: T;
+  archived?: T;
   deliveryRoute?: T;
   stopOrder?: T;
   anonymousDonation?: T;

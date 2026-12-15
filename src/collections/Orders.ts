@@ -274,6 +274,15 @@ export const Orders: CollectionConfig = {
       defaultValue: false,
     },
     {
+      name: 'archived',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'Hides this delivered order from the planner and the driver link, so a reused route stays clean for the next run. The order itself (and its deliveryRoute) is kept, not deleted.',
+      },
+    },
+    {
       name: 'deliveryRoute',
       type: 'relationship',
       relationTo: 'delivery-routes',

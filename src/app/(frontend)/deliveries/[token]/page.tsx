@@ -55,7 +55,9 @@ export default async function DeliveryRoutePage({ params }: Args) {
     depth: 1,
     limit: 0,
     sort: 'stopOrder',
-    where: { deliveryRoute: { equals: route.id } },
+    where: {
+      and: [{ deliveryRoute: { equals: route.id } }, { archived: { not_equals: true } }],
+    },
   })
 
   const orders = ordersResult.docs as Order[]

@@ -29,7 +29,11 @@ export async function GET(request: Request) {
         limit: 0,
         sort: 'stopOrder',
         where: {
-          and: [{ campaign: { equals: campaignId } }, { type: { equals: 'product_order' } }],
+          and: [
+            { campaign: { equals: campaignId } },
+            { type: { equals: 'product_order' } },
+            { archived: { not_equals: true } },
+          ],
         },
       }),
       payload.find({
