@@ -133,6 +133,8 @@ const DeliveryPlanner: React.FC = () => {
   const [baseLocation, setBaseLocation] = useState<BaseLocation | null>(null)
   const [baseLabelInput, setBaseLabelInput] = useState('Base of operations')
   const [baseAddressInput, setBaseAddressInput] = useState('')
+  const [baseLatInput, setBaseLatInput] = useState('')
+  const [baseLngInput, setBaseLngInput] = useState('')
   const [savingBaseLocation, setSavingBaseLocation] = useState(false)
   const [baseLocationError, setBaseLocationError] = useState<string | null>(null)
 
@@ -150,6 +152,8 @@ const DeliveryPlanner: React.FC = () => {
       setBaseLocation(payload)
       setBaseLabelInput(payload.baseLabel || 'Base of operations')
       setBaseAddressInput(payload.baseAddress || '')
+      setBaseLatInput(payload.baseLatitude != null ? String(payload.baseLatitude) : '')
+      setBaseLngInput(payload.baseLongitude != null ? String(payload.baseLongitude) : '')
     }
 
     loadBaseLocation().catch((error) => {
@@ -163,9 +167,16 @@ const DeliveryPlanner: React.FC = () => {
     setSavingBaseLocation(true)
     setBaseLocationError(null)
 
+    // Optional manual override — the free geocoder doesn't have every
+    // address (e.g. one past the end of its range data for a long road),
+    // so coordinates looked up elsewhere (like Google Maps) can be pasted
+    // in directly instead.
+    const latitude = baseLatInput.trim() ? Number(baseLatInput) : undefined
+    const longitude = baseLngInput.trim() ? Number(baseLngInput) : undefined
+
     try {
       const response = await fetch('/api/admin/deliveries/base-location', {
-        body: JSON.stringify({ label: baseLabelInput, address: baseAddressInput }),
+        body: JSON.stringify({ label: baseLabelInput, address: baseAddressInput, latitude, longitude }),
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
@@ -178,6 +189,8 @@ const DeliveryPlanner: React.FC = () => {
       }
 
       setBaseLocation(payload)
+      setBaseLatInput(payload.baseLatitude != null ? String(payload.baseLatitude) : '')
+      setBaseLngInput(payload.baseLongitude != null ? String(payload.baseLongitude) : '')
     } catch (error) {
       setBaseLocationError(error instanceof Error ? error.message : 'Unable to save base location')
     } finally {
@@ -671,6 +684,26 @@ const DeliveryPlanner: React.FC = () => {
             value={baseAddressInput}
           />
         </label>
+        <label>
+          <span>Latitude (optional)</span>
+          <input
+            onChange={(event) => setBaseLatInput(event.target.value)}
+            placeholder="leave blank to geocode the address"
+            step="any"
+            type="number"
+            value={baseLatInput}
+          />
+        </label>
+        <label>
+          <span>Longitude (optional)</span>
+          <input
+            onChange={(event) => setBaseLngInput(event.target.value)}
+            placeholder="leave blank to geocode the address"
+            step="any"
+            type="number"
+            value={baseLngInput}
+          />
+        </label>
         <button
           disabled={savingBaseLocation || !baseAddressInput.trim()}
           onClick={handleSaveBaseLocation}
@@ -678,7 +711,12 @@ const DeliveryPlanner: React.FC = () => {
         >
           {savingBaseLocation ? 'Saving…' : 'Save base location'}
         </button>
-        {baseLocationError && <p className={`${baseClass}__base-location-error`}>{baseLocationError}</p>}
+        {baseLocationError && (
+          <p className={`${baseClass}__base-location-error`}>
+            {baseLocationError} If you know the coordinates (e.g. from a right-click on Google
+            Maps), enter them above instead of relying on the address lookup.
+          </p>
+        )}
       </div>
 
       <div className={`${baseClass}__toolbar`}>

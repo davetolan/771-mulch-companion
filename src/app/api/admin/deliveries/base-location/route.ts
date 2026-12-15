@@ -46,6 +46,8 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       label?: string
       address?: string
+      latitude?: number
+      longitude?: number
     }
 
     const address = body.address?.trim()
@@ -54,11 +56,25 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'An address is required' }, { status: 400 })
     }
 
-    const geocoded = await geocodeAddress({ address, city: '', zip: '' })
+    // Lets an address that the free geocoder can't find (e.g. one past the
+    // end of its address-range data for that street) still be set, by
+    // pasting in coordinates looked up elsewhere instead of geocoding here.
+    const hasManualCoordinates =
+      typeof body.latitude === 'number' &&
+      !Number.isNaN(body.latitude) &&
+      typeof body.longitude === 'number' &&
+      !Number.isNaN(body.longitude)
 
-    if (!geocoded) {
+    const coordinates = hasManualCoordinates
+      ? { lat: body.latitude as number, lng: body.longitude as number }
+      : await geocodeAddress({ address, city: '', zip: '' })
+
+    if (!coordinates) {
       return NextResponse.json(
-        { message: 'Could not find that address — try adding city and state' },
+        {
+          message:
+            'Could not find that address — try adding city and state, or enter its latitude/longitude directly',
+        },
         { status: 422 },
       )
     }
@@ -68,8 +84,8 @@ export async function POST(request: Request) {
       data: {
         baseLabel: body.label?.trim() || 'Base of operations',
         baseAddress: address,
-        baseLatitude: geocoded.lat,
-        baseLongitude: geocoded.lng,
+        baseLatitude: coordinates.lat,
+        baseLongitude: coordinates.lng,
       },
       overrideAccess: false,
       user,
