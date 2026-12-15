@@ -122,6 +122,8 @@ const DeliveryPlanner: React.FC = () => {
   const [autoPlanning, setAutoPlanning] = useState(false)
   const [autoPlanResult, setAutoPlanResult] = useState<AutoPlanResult | null>(null)
 
+  const [resetting, setResetting] = useState(false)
+
   const [copiedRouteId, setCopiedRouteId] = useState<number | null>(null)
   const [copyLinkErrorRouteId, setCopyLinkErrorRouteId] = useState<number | null>(null)
   const [hideDelivered, setHideDelivered] = useState(false)
@@ -586,6 +588,42 @@ const DeliveryPlanner: React.FC = () => {
     }
   }
 
+  const handleResetDeliveries = async () => {
+    if (!campaignId) return
+
+    const confirmed = window.confirm(
+      'Reset every order in this campaign back to unassigned, not delivered, and not archived? Routes stay in place, but all stop assignments and delivery progress are cleared. This cannot be undone.',
+    )
+    if (!confirmed) return
+
+    setResetting(true)
+    setBoardError(null)
+    setActionMessage(null)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/reset', {
+        body: JSON.stringify({ campaignId }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as { reset?: number; message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to reset deliveries')
+      }
+
+      setActionMessage(`Reset ${payload.reset ?? 0} orders.`)
+      setSelectedOrderIds(new Set())
+      await loadBoard(campaignId)
+    } catch (error) {
+      setBoardError(error instanceof Error ? error.message : 'Unable to reset deliveries')
+    } finally {
+      setResetting(false)
+    }
+  }
+
   const handleStatusChange = async (routeId: number, status: BoardRoute['status']) => {
     if (!campaignId) return
 
@@ -753,6 +791,16 @@ const DeliveryPlanner: React.FC = () => {
 
         <button disabled={autoPlanning || !campaignId} onClick={handleAutoPlan} type="button">
           {autoPlanning ? 'Auto-planning…' : 'Auto-plan remaining'}
+        </button>
+
+        <button
+          className={`${baseClass}__reset-button`}
+          disabled={resetting || !campaignId}
+          onClick={handleResetDeliveries}
+          title="Unassigns, un-delivers, and un-archives every order in this campaign. Routes stay in place."
+          type="button"
+        >
+          {resetting ? 'Resetting…' : 'Reset all deliveries'}
         </button>
 
         <label className={`${baseClass}__hide-delivered`}>

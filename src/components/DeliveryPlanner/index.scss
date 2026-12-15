@@ -78,6 +78,12 @@
     padding: base(0.5);
   }
 
+  &__reset-button {
+    background: var(--theme-error-100);
+    border: 1px solid var(--theme-error-300);
+    color: var(--theme-error-800);
+  }
+
   &__unassigned-controls {
     align-items: center;
     display: flex;
