@@ -16,6 +16,45 @@
     }
   }
 
+  &__base-location {
+    align-items: flex-end;
+    background: var(--theme-elevation-50);
+    border-radius: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: base(1);
+    margin-bottom: base(1);
+    padding: base(0.5);
+
+    h2 {
+      flex-basis: 100%;
+      font-size: 1em;
+      margin: 0;
+    }
+
+    p {
+      flex-basis: 100%;
+      margin: 0;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: base(0.2);
+    }
+  }
+
+  &__base-location-error {
+    color: var(--theme-error-600);
+    flex-basis: 100%;
+  }
+
+  &__excluded-note {
+    color: var(--theme-elevation-500);
+    font-size: 0.9em;
+    margin-bottom: base(1);
+  }
+
   &__error {
     background: var(--theme-error-100);
     border-radius: 4px;

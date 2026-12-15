@@ -46,7 +46,12 @@ export async function GET(request: Request) {
       }),
     ])
 
-    const orders = ordersResult.docs.map((order) => {
+    const eligibleOrders = ordersResult.docs.filter((order) => {
+      const customer = typeof order.customer === 'object' ? order.customer : null
+      return !customer?.excludeFromDelivery
+    })
+
+    const orders = eligibleOrders.map((order) => {
       const customer = typeof order.customer === 'object' ? order.customer : null
       const scout = typeof order.scout === 'object' ? order.scout : null
       const deliveryRoute =
@@ -116,7 +121,9 @@ export async function GET(request: Request) {
       phone: driver.phone,
     }))
 
-    return NextResponse.json({ orders, routes, drivers })
+    const excludedCount = ordersResult.docs.length - eligibleOrders.length
+
+    return NextResponse.json({ orders, routes, drivers, excludedCount })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to load delivery board data'
     payload.logger.error({ err: error, message })

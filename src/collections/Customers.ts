@@ -122,6 +122,15 @@ export const Customers: CollectionConfig = {
         },
       },
     },
+    {
+      name: 'excludeFromDelivery',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        description:
+          'This address won’t receive a delivery (e.g. pickup, cancelled, out of area). Hides it from the delivery planner map and keeps it from being assigned to a route.',
+      },
+    },
   ],
   timestamps: true,
 }

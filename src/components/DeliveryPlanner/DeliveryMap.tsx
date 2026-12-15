@@ -26,7 +26,14 @@ export type MapOrder = {
   stopNumber: number | null
 }
 
+export type MapBasePoint = {
+  label: string
+  lat: number
+  lng: number
+}
+
 const DELIVERED_COLOR = '#9ca3af'
+const BASE_MARKER_COLOR = '#111827'
 
 type LatLngTuple = [number, number]
 
@@ -138,11 +145,25 @@ function makeIcon(color: string, selected: boolean, delivered: boolean, stopNumb
   })
 }
 
+// Square + house glyph, distinct from the round order pins, so it reads as
+// "home base" rather than another stop at a glance.
+function makeBaseIcon() {
+  const size = 28
+
+  return L.divIcon({
+    className: '',
+    html: `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:6px;background:${BASE_MARKER_COLOR};border:2px solid #ffffff;box-shadow:0 0 0 1px rgba(0,0,0,0.35);color:#ffffff;font-size:${Math.round(size * 0.6)}px;line-height:1;">⌂</span>`,
+    iconAnchor: [size / 2, size / 2],
+    iconSize: [size, size],
+  })
+}
+
 export default function DeliveryMap({
   orders,
   onToggleOrder,
   onAreaSelect,
   fitKey,
+  basePoint,
 }: {
   orders: MapOrder[]
   onToggleOrder: (orderId: number) => void
@@ -150,13 +171,17 @@ export default function DeliveryMap({
   // Identifies the dataset currently shown (e.g. the selected campaign) —
   // the map fits to its points once, then ignores further data updates.
   fitKey: number | string | null
+  basePoint: MapBasePoint | null
 }) {
   const [drawing, setDrawing] = useState(false)
   const [drawPoints, setDrawPoints] = useState<LatLngTuple[]>([])
   const [closedShape, setClosedShape] = useState<LatLngTuple[] | null>(null)
   const [areaSummary, setAreaSummary] = useState<{ count: number; units: number } | null>(null)
 
-  const points = useMemo<LatLngTuple[]>(() => orders.map((order) => [order.lat, order.lng]), [orders])
+  const points = useMemo<LatLngTuple[]>(() => {
+    const orderPoints = orders.map<LatLngTuple>((order) => [order.lat, order.lng])
+    return basePoint ? [...orderPoints, [basePoint.lat, basePoint.lng]] : orderPoints
+  }, [orders, basePoint])
 
   // One path per route, connecting its stops in order, so a bad ordering
   // (a zigzag instead of a sensible loop) is visible at a glance.
@@ -247,6 +272,14 @@ export default function DeliveryMap({
             positions={path.positions}
           />
         ))}
+
+        {basePoint && (
+          <Marker icon={makeBaseIcon()} position={[basePoint.lat, basePoint.lng]} zIndexOffset={1000}>
+            <Popup>
+              <strong>{basePoint.label}</strong>
+            </Popup>
+          </Marker>
+        )}
 
         {orders.map((order) => (
           <Marker

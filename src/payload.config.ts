@@ -22,6 +22,7 @@ import { Scouts } from './collections/Scouts'
 import { Users } from './collections/Users'
 import { Footer } from './Footer/config'
 import { Header } from './Header/config'
+import { DeliverySettings } from './globals/DeliverySettings'
 import { plugins } from './plugins'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { getServerSideURL } from './utilities/getURL'
@@ -102,7 +103,7 @@ export default buildConfig({
     ClerkWebhookEvents,
   ],
   cors: [getServerSideURL()].filter(Boolean),
-  globals: [Header, Footer],
+  globals: [Header, Footer, DeliverySettings],
   plugins,
   secret: process.env.PAYLOAD_SECRET,
   sharp,

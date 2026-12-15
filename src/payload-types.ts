@@ -134,10 +134,12 @@ export interface Config {
   globals: {
     header: Header;
     footer: Footer;
+    'delivery-settings': DeliverySetting;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
+    'delivery-settings': DeliverySettingsSelect<false> | DeliverySettingsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -251,6 +253,10 @@ export interface Customer {
    * When this address was last geocoded
    */
   geocodedAt?: string | null;
+  /**
+   * This address won’t receive a delivery (e.g. pickup, cancelled, out of area). Hides it from the delivery planner map and keeps it from being assigned to a route.
+   */
+  excludeFromDelivery?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1512,6 +1518,7 @@ export interface CustomersSelect<T extends boolean = true> {
   longitude?: T;
   geocodeStatus?: T;
   geocodedAt?: T;
+  excludeFromDelivery?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2325,6 +2332,24 @@ export interface Footer {
   createdAt?: string | null;
 }
 /**
+ * Shown as a marker on the delivery route planner map
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "delivery-settings".
+ */
+export interface DeliverySetting {
+  id: number;
+  baseLabel?: string | null;
+  /**
+   * Geocoded to place the marker — kept for reference, not shown on the map
+   */
+  baseAddress?: string | null;
+  baseLatitude?: number | null;
+  baseLongitude?: number | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
@@ -2366,6 +2391,19 @@ export interface FooterSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "delivery-settings_select".
+ */
+export interface DeliverySettingsSelect<T extends boolean = true> {
+  baseLabel?: T;
+  baseAddress?: T;
+  baseLatitude?: T;
+  baseLongitude?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 
 import './index.scss'
 
-import type { MapOrder } from './DeliveryMap'
+import type { MapBasePoint, MapOrder } from './DeliveryMap'
 
 const DeliveryMap = dynamic(() => import('./DeliveryMap'), {
   loading: () => <p>Loading map…</p>,
@@ -66,7 +66,19 @@ type BoardRoute = {
   driver: BoardDriver | null
 }
 
-type BoardData = { orders: BoardOrder[]; routes: BoardRoute[]; drivers: BoardDriver[] }
+type BoardData = {
+  orders: BoardOrder[]
+  routes: BoardRoute[]
+  drivers: BoardDriver[]
+  excludedCount: number
+}
+
+type BaseLocation = {
+  baseLabel: string | null
+  baseAddress: string | null
+  baseLatitude: number | null
+  baseLongitude: number | null
+}
 
 type GeocodeResult = {
   geocoded: number
@@ -92,7 +104,7 @@ const DeliveryPlanner: React.FC = () => {
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([])
   const [campaignId, setCampaignId] = useState<number | null>(null)
 
-  const [board, setBoard] = useState<BoardData>({ orders: [], routes: [], drivers: [] })
+  const [board, setBoard] = useState<BoardData>({ orders: [], routes: [], drivers: [], excludedCount: 0 })
   const [boardLoading, setBoardLoading] = useState(false)
   const [boardError, setBoardError] = useState<string | null>(null)
 
@@ -116,6 +128,61 @@ const DeliveryPlanner: React.FC = () => {
   const [updatingStatusRouteId, setUpdatingStatusRouteId] = useState<number | null>(null)
   const [unassignedSearch, setUnassignedSearch] = useState('')
   const [actionMessage, setActionMessage] = useState<string | null>(null)
+
+  const [baseLocation, setBaseLocation] = useState<BaseLocation | null>(null)
+  const [baseLabelInput, setBaseLabelInput] = useState('Base of operations')
+  const [baseAddressInput, setBaseAddressInput] = useState('')
+  const [savingBaseLocation, setSavingBaseLocation] = useState(false)
+  const [baseLocationError, setBaseLocationError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const loadBaseLocation = async () => {
+      const response = await fetch('/api/admin/deliveries/base-location', {
+        credentials: 'include',
+      })
+      const payload = (await response.json()) as BaseLocation & { message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to load base location')
+      }
+
+      setBaseLocation(payload)
+      setBaseLabelInput(payload.baseLabel || 'Base of operations')
+      setBaseAddressInput(payload.baseAddress || '')
+    }
+
+    loadBaseLocation().catch((error) => {
+      setBaseLocationError(error instanceof Error ? error.message : 'Unable to load base location')
+    })
+  }, [])
+
+  const handleSaveBaseLocation = async () => {
+    if (!baseAddressInput.trim()) return
+
+    setSavingBaseLocation(true)
+    setBaseLocationError(null)
+
+    try {
+      const response = await fetch('/api/admin/deliveries/base-location', {
+        body: JSON.stringify({ label: baseLabelInput, address: baseAddressInput }),
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+      })
+
+      const payload = (await response.json()) as BaseLocation & { message?: string }
+
+      if (!response.ok) {
+        throw new Error(payload.message || 'Unable to save base location')
+      }
+
+      setBaseLocation(payload)
+    } catch (error) {
+      setBaseLocationError(error instanceof Error ? error.message : 'Unable to save base location')
+    } finally {
+      setSavingBaseLocation(false)
+    }
+  }
 
   useEffect(() => {
     const loadCampaigns = async () => {
@@ -271,6 +338,16 @@ const DeliveryPlanner: React.FC = () => {
         })),
     [board.orders, routeColorById, selectedOrderIds, hideDelivered, stopNumberByOrderId],
   )
+
+  const basePoint: MapBasePoint | null = useMemo(() => {
+    if (baseLocation?.baseLatitude == null || baseLocation?.baseLongitude == null) return null
+
+    return {
+      label: baseLocation.baseLabel || 'Base of operations',
+      lat: baseLocation.baseLatitude,
+      lng: baseLocation.baseLongitude,
+    }
+  }, [baseLocation])
 
   const handleAreaSelect = (orderIds: number[]) => {
     setSelectedOrderIds(new Set(orderIds))
@@ -536,6 +613,41 @@ const DeliveryPlanner: React.FC = () => {
         trailer, and get each driver a shareable link with everything they need to deliver.
       </p>
 
+      <div className={`${baseClass}__base-location`}>
+        <h2>Base of operations</h2>
+        <p>
+          {baseLocation?.baseLatitude != null && baseLocation?.baseLongitude != null
+            ? `Marked on the map at ${baseLocation.baseAddress}.`
+            : "Not set yet — add an address so it shows on the map while you're planning."}
+        </p>
+        <label>
+          <span>Label</span>
+          <input
+            onChange={(event) => setBaseLabelInput(event.target.value)}
+            placeholder="Base of operations"
+            type="text"
+            value={baseLabelInput}
+          />
+        </label>
+        <label>
+          <span>Address</span>
+          <input
+            onChange={(event) => setBaseAddressInput(event.target.value)}
+            placeholder="123 Main St, Anytown, ST 12345"
+            type="text"
+            value={baseAddressInput}
+          />
+        </label>
+        <button
+          disabled={savingBaseLocation || !baseAddressInput.trim()}
+          onClick={handleSaveBaseLocation}
+          type="button"
+        >
+          {savingBaseLocation ? 'Saving…' : 'Save base location'}
+        </button>
+        {baseLocationError && <p className={`${baseClass}__base-location-error`}>{baseLocationError}</p>}
+      </div>
+
       <div className={`${baseClass}__toolbar`}>
         <label>
           <span>Campaign</span>
@@ -569,6 +681,14 @@ const DeliveryPlanner: React.FC = () => {
           <span>Hide delivered stops on map</span>
         </label>
       </div>
+
+      {board.excludedCount > 0 && (
+        <p className={`${baseClass}__excluded-note`}>
+          {board.excludedCount} address{board.excludedCount === 1 ? '' : 'es'} marked &ldquo;not
+          delivered&rdquo; {board.excludedCount === 1 ? 'is' : 'are'} hidden from the map and
+          unavailable for routing.
+        </p>
+      )}
 
       {geocodeResult && (
         <div className={`${baseClass}__geocode-result`}>
@@ -613,6 +733,7 @@ const DeliveryPlanner: React.FC = () => {
       <div className={`${baseClass}__body`}>
         <div className={`${baseClass}__map-column`}>
           <DeliveryMap
+            basePoint={basePoint}
             fitKey={campaignId}
             onAreaSelect={handleAreaSelect}
             onToggleOrder={toggleOrder}
