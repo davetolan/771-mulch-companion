@@ -4,7 +4,23 @@ import 'leaflet/dist/leaflet.css'
 
 import L from 'leaflet'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MapContainer, Marker, Polygon, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import {
+  CircleMarker,
+  MapContainer,
+  Marker,
+  Polygon,
+  Polyline,
+  Popup,
+  TileLayer,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet'
+
+// How close (in on-screen pixels) a click has to land to the first point of
+// an in-progress shape to count as "close the shape" rather than "add
+// another point" — a fixed pixel radius rather than a distance in meters,
+// since it should feel the same regardless of zoom level.
+const CLOSE_SHAPE_PIXEL_RADIUS = 12
 
 export type MapOrder = {
   id: number
@@ -91,10 +107,14 @@ function isPointInPolygon(point: LatLngTuple, polygon: LatLngTuple[]): boolean {
 
 function DrawControl({
   active,
+  drawPoints,
   onAddPoint,
+  onClose,
 }: {
   active: boolean
+  drawPoints: LatLngTuple[]
   onAddPoint: (point: LatLngTuple) => void
+  onClose: () => void
 }) {
   const map = useMap()
 
@@ -109,6 +129,18 @@ function DrawControl({
   useMapEvents({
     click(event) {
       if (!active) return
+
+      // Clicking back on (near) the first point closes the shape, instead
+      // of requiring a separate "Finish shape" click once you're done.
+      if (drawPoints.length >= 3) {
+        const clickPixel = map.latLngToContainerPoint(event.latlng)
+        const firstPixel = map.latLngToContainerPoint(drawPoints[0])
+        if (clickPixel.distanceTo(firstPixel) <= CLOSE_SHAPE_PIXEL_RADIUS) {
+          onClose()
+          return
+        }
+      }
+
       onAddPoint([event.latlng.lat, event.latlng.lng])
     },
   })
@@ -242,6 +274,10 @@ export default function DeliveryMap({
     setDrawPoints([])
   }
 
+  const undoLastPoint = () => {
+    setDrawPoints((previous) => previous.slice(0, -1))
+  }
+
   const clearShape = () => {
     setDrawing(false)
     setDrawPoints([])
@@ -278,11 +314,37 @@ export default function DeliveryMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <FitBounds fitKey={fitKey} points={points} />
-        <DrawControl active={drawing} onAddPoint={(point) => setDrawPoints((prev) => [...prev, point])} />
+        <DrawControl
+          active={drawing}
+          drawPoints={drawPoints}
+          onAddPoint={(point) => setDrawPoints((prev) => [...prev, point])}
+          onClose={finishDrawing}
+        />
 
         {drawPoints.length > 0 && (
-          <Polyline pathOptions={{ color: '#2563eb', dashArray: '6 6' }} positions={drawPoints} />
+          <Polyline
+            pathOptions={{ color: '#2563eb', dashArray: '6 6' }}
+            // Previews the implied closing edge back to the first point,
+            // once there are enough points for it to mean anything.
+            positions={drawPoints.length >= 3 ? [...drawPoints, drawPoints[0]] : drawPoints}
+          />
         )}
+        {drawing &&
+          drawPoints.map((point, index) => (
+            <CircleMarker
+              center={point}
+              // The first point is drawn larger and filled solid, as a
+              // visual cue that clicking back on it closes the shape.
+              key={index}
+              pathOptions={{
+                color: '#2563eb',
+                fillColor: index === 0 ? '#2563eb' : '#ffffff',
+                fillOpacity: 1,
+                weight: 2,
+              }}
+              radius={index === 0 ? 7 : 5}
+            />
+          ))}
         {closedShape && (
           <Polygon
             pathOptions={{ color: '#2563eb', fillColor: '#2563eb', fillOpacity: 0.12 }}
@@ -337,7 +399,13 @@ export default function DeliveryMap({
 
         {drawing && (
           <>
-            <span>Click the map to outline an area ({drawPoints.length} point{drawPoints.length === 1 ? '' : 's'})</span>
+            <span>
+              Click the map to outline an area, then click the first point again to close it (
+              {drawPoints.length} point{drawPoints.length === 1 ? '' : 's'})
+            </span>
+            <button disabled={drawPoints.length === 0} onClick={undoLastPoint} type="button">
+              Undo last point
+            </button>
             <button disabled={drawPoints.length < 3} onClick={finishDrawing} type="button">
               Finish shape
             </button>
