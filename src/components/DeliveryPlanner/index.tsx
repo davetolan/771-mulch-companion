@@ -95,6 +95,10 @@ type AutoPlanResult = {
 }
 
 const UNASSIGNED_COLOR = '#9ca3af'
+// Deliberately darker than UNASSIGNED_COLOR (used elsewhere as a muted
+// fallback, e.g. a route card's color dot) so an unassigned stop's pin
+// stands out more on the map, not less.
+const UNASSIGNED_PIN_COLOR = '#000000'
 
 function itemsSummary(items: BoardOrderItem[]) {
   return items.map((item) => `${item.productName} x${item.count}`).join(', ')
@@ -392,7 +396,7 @@ const DeliveryPlanner: React.FC = () => {
           color:
             order.deliveryRoute != null
               ? routeColorById.get(order.deliveryRoute) || UNASSIGNED_COLOR
-              : UNASSIGNED_COLOR,
+              : UNASSIGNED_PIN_COLOR,
           routeId: order.deliveryRoute ?? null,
           stopNumber: stopNumberByOrderId.get(order.id) ?? null,
           units: order.totalProductCount,
