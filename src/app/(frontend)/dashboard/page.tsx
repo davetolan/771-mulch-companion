@@ -1,7 +1,8 @@
 import { getPayload } from 'payload'
-import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import config from '@/payload.config'
 
+import { Button } from '@/components/ui/button'
 import { ScoutDashboard } from '@/components/ScoutDashboard'
 import { requireScoutAuthContext } from '@/lib/serverAuth'
 
@@ -178,16 +179,20 @@ export default async function DashboardPage() {
     const outreachDraft =
       currentCampaign && previousCampaign
         ? {
+            // A scout's own saved draft — once they've edited and saved
+            // one — must win over the admin's default template, or every
+            // edit appears to vanish on the next page load even though it
+            // saved correctly.
             bodyTemplate:
-              emailTemplate?.body ||
               existingDraft?.bodyTemplate ||
+              emailTemplate?.body ||
               'Hi {{customerFirstName}},\n\nThank you for supporting {{previousCampaignName}}. I would love your support again for {{campaignName}}.\n\nYour previous order: {{previousOrder}}\n\nOrder here: {{fundraisingUrl}}\nOrders close on {{saleEndDate}}.\n\nThank you!\n{{scoutName}}',
             currentCampaignId: currentCampaign.id,
             id: existingDraft?.id ?? null,
             previousCampaignId: previousCampaign.id,
             subjectTemplate:
-              emailTemplate?.subject ||
               existingDraft?.subjectTemplate ||
+              emailTemplate?.subject ||
               'Support {{scoutName}} in {{campaignName}}',
           }
         : null
@@ -203,7 +208,23 @@ export default async function DashboardPage() {
       />
     )
   } catch (error) {
+    // A signed-in scout who hits a data error here was never signed out —
+    // sending them to /admin/login (the wrong login page for a non-admin)
+    // only made it look like they'd been logged out with no explanation.
     console.error('Dashboard error:', error)
-    redirect('/admin/login')
+    return (
+      <div className="container py-28">
+        <div className="prose max-w-none">
+          <h1 style={{ marginBottom: 0 }}>Something went wrong</h1>
+          <p className="mb-4">
+            We couldn&apos;t load your dashboard. Try refreshing the page — if it keeps
+            happening, let your troop leader know.
+          </p>
+        </div>
+        <Button asChild variant="default">
+          <Link href="/dashboard">Try again</Link>
+        </Button>
+      </div>
+    )
   }
 }

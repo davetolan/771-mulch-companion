@@ -196,6 +196,14 @@ const RallyUpImportAdmin: React.FC = () => {
   const handleSubmit = async (action: 'import' | 'preview') => {
     if (!participants || !donations || !campaignId) return
 
+    if (action === 'import') {
+      const campaignName = campaigns.find((campaign) => String(campaign.id) === campaignId)?.name
+      const confirmed = window.confirm(
+        `Import these files for ${campaignName || 'this campaign'}? This creates and updates real scouts, customers, and orders — run Preview first if you haven't already.`,
+      )
+      if (!confirmed) return
+    }
+
     setLoadingAction(action)
     setError(null)
 
